@@ -64,9 +64,29 @@ function scr() {
   const s = window.screen;
   return { x: s.availLeft ?? 0, y: s.availTop ?? 0, w: s.availWidth, h: s.availHeight };
 }
+// Put window w exactly on rectangle r (visible edges). window.open() width/height set the CONTENT
+// size, and on Windows the frame adds an invisible ~8 px resize border left / right / bottom, so
+// windows came out wider than asked (neighbours overlapped) and a window at x = 0 showed a gap at
+// the screen edge. Measure the frame from the window and fix it with moveTo / resizeTo (allowed on
+// windows this page opened). On Linux the border is 0 and this only sets the outer size.
+function place(w, r) {
+  const fit = () => {
+    try {
+      if (w.closed || !w.outerWidth || !w.innerWidth) return;
+      const fw = w.outerWidth - w.innerWidth;            // left + right frame (incl. invisible border)
+      const b = fw >= 12 ? Math.round(fw / 2) : 0;       // invisible border per side (Windows ~7-8 px)
+      w.moveTo(Math.round(r.x - b), Math.round(r.y));
+      w.resizeTo(Math.round(r.w + 2 * b), Math.round(r.h + b));
+    } catch { /* closed / not ours */ }
+  };
+  fit();
+  setTimeout(fit, 300);   // the first measurement can come before the window has its frame
+  setTimeout(fit, 1200);
+  try { w.addEventListener("load", fit, { once: true }); } catch { /* */ }
+}
 function open(name, url, r) {
   const w = window.open(url, name, `popup,left=${Math.round(r.x)},top=${Math.round(r.y)},width=${Math.round(r.w)},height=${Math.round(r.h)}`);
-  if (w) { wins[name] = w; try { w.focus(); } catch { /* cross-window */ } }
+  if (w) { wins[name] = w; place(w, r); try { w.focus(); } catch { /* cross-window */ } }
   return w;
 }
 // Playback windows in one row right of the launcher: the rest of the screen width is split evenly,
@@ -114,6 +134,9 @@ $("#b-close").onclick = () => {
   for (const w of Object.values(wins)) { try { w.close(); } catch { /* gone */ } }
   bc?.postMessage({ cmd: "close" });   // windows opened before a launcher reload close themselves
 };
+
+// the narrow launcher window ("런처 창으로"): snap its visible edge to the screen's left edge
+if (window.name === "sendust_launcher") { const s = scr(); place(window, { x: s.x, y: s.y, w: LW, h: s.h }); }
 
 // opened as a normal tab: offer to re-open as a narrow popup on the left
 if (!window.opener && window.outerWidth > 400) {
