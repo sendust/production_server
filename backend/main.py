@@ -186,8 +186,9 @@ class App:
             if not d.isdigit():
                 continue
             try:
-                with open(f"/proc/{d}/comm") as f:
-                    if not f.read().startswith("casparcg-server"):
+                with open(f"/proc/{d}/comm") as f:   # package: casparcg-server-2.5, own build: casparcg
+                    comm = f.read().strip()
+                    if not comm.startswith("casparcg") or "scanner" in comm:
                         continue
                 with open(f"/proc/{d}/cmdline", "rb") as f:
                     if b"--type=" in f.read():
