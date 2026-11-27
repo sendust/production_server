@@ -47,7 +47,7 @@ chrome.exe --app=http://<서버>:8300/launcher.html          # Windows 바로가
 
 | 창 | 주소 |
 |---|---|
-| 런처 | `http://<서버>:8300/` (`launcher.html`) — 왼쪽 150px. sysinfo(CPU·NIC 60초 그래프는 백엔드가 기록해 둔 값으로 바로 그림, CasparCG Age 24시간 넘으면 재시작 권고), 로그 뷰어/미디어 브라우저 열기, 일괄 실행(재생 창을 오른쪽에 나란히), 모두 종료, 채널 버튼(상태 표시) |
+| 런처 | `http://<서버>:8300/` (`launcher.html`) — 왼쪽 180px. sysinfo(CPU·NIC 60초 그래프는 백엔드가 기록해 둔 값으로 바로 그림, CasparCG Age 24시간 넘으면 재시작 권고), 로그 뷰어/미디어 브라우저 열기, 일괄 실행(남은 화면 폭을 재생 창 수로 나눠 오른쪽에 한 줄로), 모두 종료, 채널 버튼(상태 표시) |
 | 재생 창 | `/player.html?ch=<channel_index>` — 클립 정보(큰 글자) 또는 Preview 체크 시 송출 채널 WebRTC 영상, 8ch 레벨미터(4×2 고정, 클립에 없는 채널은 회색), TC(클릭: MXF TC ↔ 경과)/DUR/REM(+ Playlist play 시 n/N 과 리스트 전체 남은 시간), IN/OUT, 트랜스포트, 접이식 확대 타임라인, 리스트 |
 | 미디어 브라우저 | `/browser.html` — 위: CasparCG media, 아래: 즐겨찾기 경로(트리+목록), "전송하기"로 media 현재 폴더에 복사, 전송현황. 판넬 높이·열 너비 조절. 제목줄 "+ PLAY n" = 선택한 media 클립을 그 채널 리스트에 추가, "↗" = 재생 창 열기. 파일 행을 mpv/VLC 로 끌어 놓거나 "URL" 로 주소를 복사하면 HTTP Range 로 스트리밍(탐색 가능) |
 | 환경설정 | `/settings.html` (런처의 "환경설정", 새 탭) — CasparCG 서비스(시작/정지/재시작/자동 시작 켜기·끄기), 채널 구성(casparcg.config 의 채널·DeckLink 감지, 플랜: 클린만 / 클린+OSD 쌍 / 직접 지정), CasparCG 로그 보기(접이식, 파일 선택·줄 수·수준 필터·AMCP 메시지 숨기기·자동 갱신·복사), sendust_player.json 전체 항목. 저장하면 이전 파일은 `sendust_player.json.bak`, "저장 + 백엔드 재시작"으로 바로 적용 (재생은 계속) |

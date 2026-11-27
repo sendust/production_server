@@ -1,5 +1,5 @@
 /* Control-room look (after the uMP playback server UI), sized for 1920x1080 with two playback windows
-   (~885 px wide each) next to a 150 px launcher. Big, high-contrast text and buttons. */
+   (~885 px wide each) next to a 180 px launcher. Big, high-contrast text and buttons. */
 :root {
   --bg: #262626; --panel: #1c1c1c; --panel2: #2f3237; --line: #3a3d42; --fg: #f2f2f2; --dim: #9aa0a6;
   --cyan: #19d3e6; --ok: #3ccf4e; --warn: #ffb020; --bad: #ff4d4d; --accent: #19d3e6;
@@ -166,3 +166,28 @@ body { background: var(--bg); }
 .sysbox .lg i { display: inline-block; width: 8px; height: 3px; margin-right: 3px; vertical-align: middle; border-radius: 1px; }
 .sysbox .lg b { color: var(--fg); font-weight: 600; font-family: var(--mono); }
 .lnch .ubtn.pending { outline: 2px solid #ffd27a; color: #ffd27a; }
+/* CUE / PLAY / PAUSE: 50 % larger text and icons than the other transport buttons */
+.trans #pl-cue { font-size: 24px; padding: 0 16px; }
+.trans #btn-play svg, .trans #btn-pause svg { width: 30px; height: 30px; }
+.trans #btn-play, .trans #btn-pause { min-width: 70px; }
+/* narrow windows (3+ playback windows across one screen, e.g. (1920 - 180) / 3 = 580 px):
+   smaller TC / state / IN-OUT text so nothing wraps */
+.pb-title .name, .pb-title .route { white-space: nowrap; }
+@media (max-width: 760px) {
+  .pb-title { gap: 8px; }
+  .pb-title .route { font-size: 11px; }
+  .pb-title .dots { gap: 5px; }
+  .tcblk { grid-template-columns: 118px 1fr; }
+  .state { font-size: 27px; letter-spacing: 0; }
+  .pb .state.offline { font-size: 22px; }
+  .tcs { padding: 6px 8px; column-gap: 6px; }
+  .tcs .l { font-size: 15px; }
+  .tcs .v { font-size: 29px; white-space: nowrap; }
+  .inout .l { width: 34px; font-size: 15px; }
+  .inout .v { font-size: 19px; white-space: nowrap; }
+  .inout .ubtn.sm { min-width: 30px; padding: 0 5px; }
+  .info .fn { font-size: 26px; }
+  .info .row { font-size: 19px; }
+  .pl th, .pl td { font-size: 13px; padding-left: 4px; padding-right: 4px; }
+  .pl td.tc { font-size: 12px; letter-spacing: -.3px; }
+}
