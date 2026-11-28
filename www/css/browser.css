@@ -49,6 +49,9 @@
 .dropmask { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 22px;
   background: #19d3e622; border: 2px dashed var(--cyan); pointer-events: none; }
 .pane.dragover .dropmask { display: flex; }
+.wbadge { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 9px; white-space: nowrap; border: 1px solid; }
+.wbadge.rw { color: var(--ok); border-color: var(--ok); }
+.wbadge.ro { color: var(--warn); border-color: var(--warn); }
 .pane.dragtarget { box-shadow: inset 0 0 0 2px var(--ok); }
 
 .xfers { flex: 0 0 230px; min-height: 0; display: flex; flex-direction: column; background: var(--tree); }

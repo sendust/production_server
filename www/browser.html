@@ -27,6 +27,7 @@
     <div class="pane-head">
       <span class="plabel media">CasparCG MEDIA</span>
       <span class="crumbs mono"></span>
+      <span class="wbadge" title="이 폴더에 백엔드(서버 프로세스)가 쓸 수 있는지 — 업로드·전송·새 폴더·이름변경·삭제에 필요"></span>
       <span class="sp"></span>
       <input class="filter" type="search" placeholder="filter">
       <button class="ibtn" data-op="refresh" title="새로고침 (F9)">⟳</button>
@@ -38,6 +39,8 @@
           <thead><tr><th data-sort="name">파일명</th><th data-sort="ext">확장자</th><th data-sort="dur" class="r">Duration</th><th data-sort="size" class="r">Size</th><th data-sort="mtime" class="r">수정날짜</th></tr></thead>
           <tbody></tbody></table></div>
         <div class="pane-tools">
+<button class="ubtn sm" data-op="upload" title="PC 의 파일을 이 폴더로 업로드 (HTTP 전송). 파일을 끌어다 놓아도 됩니다">⇪ 업로드</button>
+          <input type="file" class="upfile" multiple hidden>
           <button class="ubtn sm" data-op="mkdir" title="새 폴더 (F7)">+ 폴더</button>
           <button class="ubtn sm" data-op="rename" title="이름 변경 (F2)">이름변경</button>
           <button class="ubtn sm red" data-op="delete" title="삭제 (Del)">삭제</button>
@@ -61,6 +64,7 @@
       <button class="ibtn" data-op="favadd" title="현재 폴더를 즐겨찾기에 추가">★+</button>
       <button class="ibtn" data-op="favdel" title="선택한 즐겨찾기 삭제">★−</button>
       <span class="crumbs mono"></span>
+      <span class="wbadge" title="이 폴더에 백엔드(서버 프로세스)가 쓸 수 있는지 — 업로드·전송·새 폴더·이름변경·삭제에 필요"></span>
       <span class="sp"></span>
       <input class="filter" type="search" placeholder="filter">
       <button class="ibtn" data-op="refresh" title="새로고침">⟳</button>
@@ -73,12 +77,15 @@
           <tbody></tbody></table></div>
         <div class="pane-tools">
           <button class="ubtn sm" data-op="url" title="선택한 파일의 스트리밍 URL 복사 — mpv / VLC 의 '네트워크 스트림 열기'에 붙여 넣기 (행을 플레이어로 끌어 놓아도 됨)">URL</button>
+<button class="ubtn sm" data-op="upload" title="PC 의 파일을 이 폴더로 업로드 (HTTP 전송). 파일을 끌어다 놓아도 됩니다">⇪ 업로드</button>
+          <input type="file" class="upfile" multiple hidden>
           <button class="ubtn xfer" data-op="transfer" title="선택한 파일/폴더를 CasparCG MEDIA 의 현재 폴더로 복사 (F5)">▲ 전송하기 → CasparCG MEDIA</button>
           <span class="sp"></span>
           <span class="count dim mono"></span>
         </div>
       </div>
     </div>
+    <div class="dropmask">PC 파일을 놓으면 이 폴더로 업로드</div>
   </section>
 
   <div class="vsplit" data-split="1" title="끌어서 높이 조절 (더블클릭: 기본 배치)"></div>

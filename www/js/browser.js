@@ -73,18 +73,20 @@ class Pane {
       dragSource = this;
     });
     this.tbody.addEventListener("dragend", () => { dragSource = null; });
-    if (this.root !== "media") return;
+    // PC files dropped on either pane are uploaded into its open folder
+    const up = $(".upfile", el);
+    up.onchange = () => { const f = [...up.files]; up.value = ""; if (f.length) upload(this, f); };
     el.addEventListener("dragover", e => {
       const t = e.dataTransfer.types;
       if (t.includes("Files")) { e.preventDefault(); el.classList.add("dragover"); }
-      else if (t.includes(DND_MEDIA) && dragSource && dragSource !== this) { e.preventDefault(); el.classList.add("dragtarget"); }
+      else if (this.root === "media" && t.includes(DND_MEDIA) && dragSource && dragSource !== this) { e.preventDefault(); el.classList.add("dragtarget"); }
     });
     el.addEventListener("dragleave", e => { if (!el.contains(e.relatedTarget)) el.classList.remove("dragover", "dragtarget"); });
     el.addEventListener("drop", e => {
       el.classList.remove("dragover", "dragtarget");
       if (e.dataTransfer.files.length) { e.preventDefault(); upload(this, [...e.dataTransfer.files]); return; }
       const raw = e.dataTransfer.getData(DND_MEDIA);
-      if (!raw || !dragSource || dragSource === this) return;
+      if (this.root !== "media" || !raw || !dragSource || dragSource === this) return;
       e.preventDefault();
       transfer(dragSource, JSON.parse(raw).paths);
     });
@@ -149,6 +151,11 @@ class Pane {
       const changed = dir !== this.dir;
       this.dir = dir;
       this.items = r.items;
+      this.writable = r.writable;
+      const wb = $(".wbadge", this.el);
+      wb.textContent = r.writable ? "✎ 쓰기 가능" : "🔒 읽기 전용";
+      wb.className = `wbadge ${r.writable ? "rw" : "ro"}`;
+      $(".pane-tools [data-op=upload]", this.el).disabled = !r.writable;
       const n = this.nodes.get(dir);
       if (n) n.kids = r.items.filter(i => i.dir).map(i => i.path).sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
       if (!keepSel || changed) { this.sel.clear(); this.cursor = 0; this.anchor = 0; }
@@ -258,7 +265,8 @@ class Pane {
   async op(op) {
     const sel = this.selected();
     try {
-      if (op === "refresh") { this.nodes.forEach(n => { n.kids = null; }); await this.open(this.dir, true); }
+      if (op === "upload") { $(".upfile", this.el).click(); }
+      else if (op === "refresh") { this.nodes.forEach(n => { n.kids = null; }); await this.open(this.dir, true); }
       else if (op === "transfer") { if (this !== media && sel.length) transfer(this, sel.map(x => x.path)); }
       else if (op === "url") {
         const urls = sel.filter(x => !x.dir).map(x => rawUrl(this.root, x.path));
@@ -342,6 +350,7 @@ async function transfer(src, paths) {
 
 let upSeq = 0;
 async function upload(pane, files) {
+  if (pane.writable === false) return toast(`${pane.absLabel(pane.dir)} 에 쓸 권한이 없습니다 (읽기 전용)`);
   for (const f of files) {
     let overwrite = false;
     if (pane.items.some(it => it.name === f.name)) {
