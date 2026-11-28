@@ -36,6 +36,7 @@ from . import scenes as scenes_mod
 from . import settings as settings_mod
 from .player import Player
 from .sdi_preview import SdiPreview
+from .caspar_mem import CasparMem
 from .sysinfo import SysInfo
 from .loghub import LogHub
 from .version import commit_hash, commit_stamp
@@ -116,6 +117,7 @@ class App:
         self.loghub = LogHub(self.hub.broadcast)
         logging.getLogger().addHandler(self.loghub)
         self.sysinfo = SysInfo(hist_file=DATA / "sys_history.json")
+        self.cmem = CasparMem(DATA / "caspar_mem.json")
         c = self.cfg["casparcg"]
         self.amcp = Amcp(c["host"], c["amcp_port"], on_state=self._amcp_state)
         self.media = Media(c["media_path"])
@@ -222,9 +224,12 @@ class App:
         except OSError:
             disk = None
         last = self.sysinfo.hist[-1] if self.sysinfo.hist else None
+        pid = getattr(self, "_caspar_pid", None)
+        self.cmem.tick(pid, getattr(self, "_caspar_started", None) if pid else None)
         return {"type": "sys", "sys": self.sysinfo.snapshot, "amcp": self.amcp.responsive, "media_disk": disk,
                 "hist_last": last,   # newest graph sample; the launcher appends it once (by its t)
                 "caspar_age": self.caspar_age(),
+                "caspar_mem": self.cmem.msg(),   # RSS now + growth per hour (launcher)
                 "players": [{"idx": p.idx, "name": p.name, "status": p.status(),
                              "clip": p.loaded["name"] if p.loaded else None} for p in self.players],
                 "osc": snap["osc_alive"], "caspar_channels": {n: {"format": c["format"], "alive": c["alive"]}
@@ -246,6 +251,7 @@ class App:
         await self.amcp.stop()
         self.ext.stop()
         self.sysinfo.stop()
+        self.cmem.save()
         if self.osc_transport:
             self.osc_transport.close()
 
@@ -581,7 +587,8 @@ def _fs_guard(fn):
 @api.get("/api/v1/fs/list")
 async def fs_list(root: str, dir: str = ""):
     items = await asyncio.to_thread(_fs_guard, lambda: app_state.roots.list(root, dir))
-    return {"root": root, "dir": dir, "base": str(app_state.roots.base(root)), "items": items}
+    writable = _fs_guard(lambda: os.access(app_state.roots.abs(root, dir), os.W_OK | os.X_OK))
+    return {"root": root, "dir": dir, "base": str(app_state.roots.base(root)), "items": items, "writable": writable}
 
 
 class FsCmd(BaseModel):
@@ -896,6 +903,7 @@ async def ws_endpoint(ws: WebSocket):
                  sys=app_state.sys_msg(), syslog=app_state.loghub.recent(300), clients=hub.client_list())
     if ws.query_params.get("page") == "launcher":   # the graphs start with the last 60 s
         hello["sys_hist"] = app_state.sysinfo.history()
+        hello["caspar_mem_hist"] = app_state.cmem.samples
     await hub.send(ws, hello)
     try:
         while True:

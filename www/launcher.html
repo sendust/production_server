@@ -17,6 +17,12 @@
     <div class="r"><span class="k">CasparCG</span><span id="s-amcp" class="bad">●</span></div>
     <div class="r" title="CasparCG 서버 프로세스가 시작된 뒤 지난 시간 (재시작/크래시 확인용)"><span class="k">Age</span><span id="s-cage">-</span></div>
     <div class="age-warn hidden" id="s-cage-warn" title="CasparCG 를 오래 켜 두면 메모리·GPU 자원이 쌓입니다. 송출이 없는 시간에 재시작하세요 (환경설정 → CasparCG 서비스)">24시간 넘게 실행 중<br>재시작 권장</div>
+    <div class="sec" id="cmem" title="CasparCG 서버 프로세스(하위 프로세스 포함)의 메모리(RSS). 1분마다 기록, 프로세스가 바뀌면 새로 시작.
+증가 = 최근 6시간(데이터가 짧으면 그만큼)의 기울기, 시간당. 계속 + 이면 메모리가 새고 있는 것 → 송출 없는 시간에 재시작">
+      <div class="r"><span class="k">Caspar RAM</span><span id="s-crss">-</span></div>
+      <canvas class="g g-cmem" id="g-cmem"></canvas>
+      <div class="lg"><span id="s-cspan">-</span><span>증가 <b id="s-crate">-</b></span></div>
+    </div>
     <div class="r"><span class="k">OSC</span><span id="s-osc" class="bad">●</span></div>
     <div class="sec">
       <div class="r"><span class="k">CPU</span><span id="s-cpu">-</span></div>
@@ -43,6 +49,10 @@
   <button class="ubtn" id="b-browser" title="미디어 브라우저 창">미디어 브라우저</button>
   <button class="ubtn" id="b-settings" title="환경설정 (새 탭): 채널 구성, CasparCG 서비스, 전체 설정">환경설정</button>
   <hr>
+  <label class="pwsel" title="재생 창 하나의 폭: 런처를 뺀 나머지 화면 폭을 나눈 값 (창 테두리 포함해 딱 맞춤).
+자동 = 재생 채널 수로 나눔. 창이 칸 수보다 많으면 왼쪽부터 다시 겹쳐 놓입니다">창 폭
+    <select class="uselect" id="pw"><option value="0">자동</option><option value="1">전체</option><option value="2">1/2</option>
+      <option value="3">1/3</option><option value="4">1/4</option><option value="5">1/5</option><option value="6">1/6</option></select></label>
   <button class="ubtn" id="b-all" title="모든 재생 창을 화면에 나란히 엽니다">일괄 실행</button>
   <div class="pop-hint hidden" id="pop-hint"></div>
   <button class="ubtn" id="b-close" title="런처가 연 창을 모두 닫습니다">모두 종료</button>
@@ -89,12 +99,18 @@ function open(name, url, r) {
   if (w) { wins[name] = w; place(w, r); try { w.focus(); } catch { /* cross-window */ } }
   return w;
 }
-// Playback windows in one row right of the launcher: the rest of the screen width is split evenly,
-// so launcher width + N x window width = screen width.
+// Playback windows in one row right of the launcher. The rest of the screen width is split into
+// k columns (창 폭 select: 자동 = number of channels, 전체 = 1, 1/2 .. 1/6), so launcher width +
+// k x window width = screen width; window i goes to column i mod k. place() fits the visible frame.
+const lget = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const lset = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
+$("#pw").value = lget("sp.launcher.cols", "0");
+$("#pw").onchange = e => lset("sp.launcher.cols", e.target.value);
 function playRect(i) {
   const s = scr(), n = Math.max(1, info?.channels.length ?? 1);
-  const W = Math.floor((s.w - LW) / n);
-  return { x: s.x + LW + i * W, y: s.y, w: W, h: s.h };
+  const k = Number($("#pw").value) || n;
+  const W = Math.floor((s.w - LW) / k);
+  return { x: s.x + LW + (i % k) * W, y: s.y, w: W, h: s.h };
 }
 const openPlay = (idx, i) => open(`sendust_player_${idx}`, `/player.html?ch=${idx}`, playRect(i));
 const openBrowser = () => { const s = scr(); return open("sendust_browser", "/browser.html", { x: s.x + LW, y: s.y, w: Math.min(1400, s.w - LW), h: Math.round(s.h * 0.9) }); };
@@ -259,6 +275,37 @@ function drawNics(nics) {
     c.title = `${n.name} ${n.ips.join(", ")}\nRX ${bps(n.rx_bps)}b/s  TX ${bps(n.tx_bps)}b/s\nscale 0–${bps(max)}b/s, last 60 s`;
   }
 }
+// CasparCG RAM: one sample a minute for the life of the process (backend keeps it, up to 48 h)
+const cmemHist = [];
+const gb = v => v == null ? "-" : v >= 2 ** 30 ? `${(v / 2 ** 30).toFixed(2)} GB` : `${(v / 2 ** 20).toFixed(0)} MB`;
+const mbh = v => v == null ? "-" : `${v >= 0 ? "+" : "−"}${Math.abs(v / 2 ** 20).toFixed(Math.abs(v) < 10 * 2 ** 20 ? 1 : 0)} MB/h`;
+const span = s => s >= 3600 ? `${(s / 3600).toFixed(1)}h` : `${Math.round(s / 60)}m`;
+function drawCmem(cm) {
+  const [g, w, h] = canvas2d($("#g-cmem"));
+  $("#s-crss").textContent = cm ? gb(cm.rss) : "-";
+  const r = cm?.rate_h;
+  $("#s-crate").textContent = cm ? (r == null ? "측정 중" : mbh(r)) : "-";
+  $("#s-crate").className = r == null ? "" : r > 100 * 2 ** 20 ? "bad" : r > 20 * 2 ** 20 ? "warn" : "";
+  const n = cmemHist.length;
+  $("#s-cspan").textContent = n > 1 ? `${span(cmemHist[n - 1][0] - cmemHist[0][0])} 기록` : cm ? "기록 시작" : "";
+  g.fillStyle = TRACK; g.fillRect(0, h - 1, w, 1);
+  if (!cm || n < 2) return;
+  const t0 = cmemHist[0][0], t1 = cmemHist[n - 1][0];
+  let lo = Math.min(...cmemHist.map(s => s[1])), hi = Math.max(...cmemHist.map(s => s[1]));
+  const pad = Math.max((hi - lo) * 0.15, 32 * 2 ** 20);   // flat curve stays flat (32 MB minimum scale)
+  lo -= pad; hi += pad;
+  const X = t => (t - t0) / Math.max(1, t1 - t0) * (w - 2) + 1, Y = v => h - 2 - (v - lo) / (hi - lo) * (h - 4);
+  g.beginPath();
+  cmemHist.forEach(([t, v], i) => i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v)));
+  g.lineTo(X(t1), h); g.lineTo(X(t0), h); g.closePath();
+  g.fillStyle = "#3987e533"; g.fill();
+  g.beginPath();
+  cmemHist.forEach(([t, v], i) => i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v)));
+  g.strokeStyle = RX; g.lineWidth = 1.5; g.lineJoin = "round"; g.stroke();
+  $("#g-cmem").title = `CasparCG RAM ${gb(cmemHist[0][1])} → ${gb(cmemHist[n - 1][1])} (${span(t1 - t0)})\n` +
+    `범위 ${gb(lo + pad)} – ${gb(hi - pad)}\n증가 ${mbh(r)} (최근 ${span(cm.window_s || 0)} 기울기)`;
+}
+
 connectWs(m => {
   if (m.type === "hello") {
     info = m.info;
@@ -269,7 +316,17 @@ connectWs(m => {
   }
   const s = m.type === "hello" ? m.sys : m.type === "sys" ? m : null;
   if (!s) return;
-  if (m.type === "hello") { cpuHist.length = 0; nicHist.clear(); histT = 0; (m.sys_hist || []).forEach(pushHist); }
+  if (m.type === "hello") {
+    cpuHist.length = 0; nicHist.clear(); histT = 0; (m.sys_hist || []).forEach(pushHist);
+    cmemHist.length = 0; cmemHist.push(...(m.caspar_mem_hist || []));
+  }
+  const cm = s.caspar_mem;
+  if (!cm) cmemHist.length = 0;   // no CasparCG process
+  else if (cm.last && (!cmemHist.length || cm.last[0] > cmemHist[cmemHist.length - 1][0])) {
+    if (cmemHist.length && cm.last[0] - cmemHist[cmemHist.length - 1][0] > 600) cmemHist.length = 0;   // new process
+    cmemHist.push(cm.last);
+  }
+  drawCmem(cm);
   pushHist(s.hist_last);
   const sy = s.sys || {};
   $("#s-cage").textContent = age(s.caspar_age);
