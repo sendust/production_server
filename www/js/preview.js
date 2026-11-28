@@ -1,7 +1,7 @@
 // VGA preview (child window of a playback window): plays the original MXF in the browser
 // (Range requests + libavcodec wasm, see vgap/), without using a CasparCG channel, and writes
 // IN/OUT back to the playlist item.   /preview.html?ch=<channel_index>&id=<playlist item id>
-import { $, $$, api, connectWs, framesToTc, tcToFrames, durTc, esc, ask, toast } from "./common.js";
+import { $, $$, api, connectWs, framesToTc, tcToFrames, durTc, esc, ask, toast, blurField, freeKeys } from "./common.js";
 import { Timeline } from "./timeline.js";
 import { Meter } from "./meter.js";
 import { Scenes } from "./scenes.js";
@@ -128,7 +128,7 @@ const scenes = new Scenes({
   status: () => player.playing ? "playing" : "paused",
   seek: f => player.seek(f),
   pause: () => player.pause(),
-  focus: () => document.body.focus({ preventScroll: true }),
+  focus: () => blurField(),
 }, {});
 
 function frame() {
@@ -254,3 +254,5 @@ connectWs(m => {
 });
 
 start();
+
+freeKeys();   // scene keys / transport keys must not get stuck in a form field

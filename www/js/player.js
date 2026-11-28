@@ -1,5 +1,5 @@
 // Playback window (uMP-style layout, sized for HD): one page per playback channel (?ch=<channel_index>).
-import { $, $$, api, connectWs, framesToTc, durTc, tcToFrames, esc, toast, addLogout, openWin } from "./common.js";
+import { $, $$, api, connectWs, framesToTc, durTc, tcToFrames, esc, toast, addLogout, openWin, blurField, freeKeys } from "./common.js";
 import { initTheme } from "./theme.js";
 import { PlaylistUI, secTc } from "./playlist_ui.js";
 import { Scenes } from "./scenes.js";
@@ -74,7 +74,7 @@ function makeScenes() {
     seek: f => seekTo(f),
     clickSeek: f => seekTo(f),
     pause: () => { if (S.p?.status === "playing") cmd("pause"); },
-    focus: () => document.body.focus({ preventScroll: true }),
+    focus: () => blurField(),
     tcBase: () => tcBase(),
   }, S.info?.zoom_timeline ?? {});
 }
@@ -374,3 +374,5 @@ renderStatic();
 requestAnimationFrame(renderLive);
 
 initTheme(document.getElementById("btn-theme"), `sp.theme.ch${CH}`);
+
+freeKeys();   // scene keys / transport keys must not get stuck in a form field

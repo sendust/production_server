@@ -222,3 +222,22 @@ export function resizableColumns(table, key) {
 if ("BroadcastChannel" in window && !location.pathname.endsWith("launcher.html")) {
   new BroadcastChannel("sendust").onmessage = e => { if (e.data?.cmd === "close") window.close(); };
 }
+
+// Page shortcuts (scene 1-9, Ctrl+←/→, Space ...) are ignored while a form field has focus, so they
+// must not stay "stuck" in a field: clicking anywhere else (canvas, timeline, video -- even where
+// mousedown is prevented, so the click itself moves no focus) takes focus out of the field, and a
+// select gives it back right after a choice. Number / text fields keep it until Enter / Esc / click away.
+export function blurField() {
+  const a = document.activeElement;
+  if (a && a !== document.body && a.matches?.("input, select, textarea, button")) a.blur();
+}
+export function freeKeys() {
+  document.addEventListener("pointerdown", e => {
+    if (e.target.closest?.("input, select, textarea, label, dialog")) return;
+    blurField();
+  }, true);
+  document.addEventListener("change", e => { if (e.target.matches?.("select, input[type=checkbox], input[type=range]")) e.target.blur(); }, true);
+  document.addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === "Escape") && e.target.matches?.("input[type=number]")) e.target.blur();
+  }, true);
+}

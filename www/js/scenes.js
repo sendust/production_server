@@ -165,7 +165,10 @@ export class Scenes {
     head.hidden = pos == null || pos < d.from || pos > d.to;
     if (!head.hidden) head.style.left = `${(pos - d.from + 0.5) * slot}px`;
     const cuts = this.cuts();
-    if (!this.busy) $("#sc-info").textContent = `${this.tc(d.from)} – ${this.tc(d.to)} · 컷 ${cuts.length}개 · ${d.elapsed}s`;
+    const on = head.hidden ? -1 : cuts.indexOf(pos);   // parked on a cut (1-9 key): say which one
+    head.classList.toggle("oncut", on >= 0);
+    if (!this.busy) $("#sc-info").textContent = `${this.tc(d.from)} – ${this.tc(d.to)} · 컷 ${cuts.length}개 · ${d.elapsed}s` +
+      (on >= 0 ? ` · ▶ 컷 ${on + 1}` : "");
     this._draw(cuts);
   }
 
@@ -227,12 +230,12 @@ export class Scenes {
     }
     // cuts through both bands, numbered 1-9
     for (const k of cuts) {
-      g.fillStyle = k === this.hot ? "#fff" : "#ff4fa3";
+      g.fillStyle = k === this.hot ? "#ffc2e2" : "#ff4fa3";
       g.fillRect((k - d.from) * slot, 0, Math.max(2, slot - 1), base);
     }
     g.font = "bold 12px ui-monospace, monospace";
     cuts.slice(0, 9).forEach((k, i) => {
-      g.fillStyle = k === this.hot ? "#fff" : "#ff4fa3";
+      g.fillStyle = k === this.hot ? "#ffc2e2" : "#ff4fa3";
       g.fillText(String(i + 1), (k - d.from) * slot + Math.max(2, slot - 1) + 2, 2);
     });
   }

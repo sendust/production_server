@@ -73,7 +73,17 @@ header.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .keyhint { font-size: 11px; }
 .sc-box { position: relative; height: 110px; margin: 0 8px 8px; background: #0b0e12; border-radius: 4px; cursor: crosshair; }
 #sc-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#sc-head { position: absolute; top: 0; bottom: 14px; width: 2px; margin-left: -1px; background: var(--playhead); pointer-events: none; }
+/* playhead on the scene strip: white bar with a black outline and triangle caps, so it stands out
+   from the pink cut lines -- also when it sits exactly on one (1-9 keys) */
+#sc-head { position: absolute; top: 0; bottom: 14px; width: 3px; margin-left: -1.5px; background: #fff; pointer-events: none; z-index: 3;
+  box-shadow: 0 0 0 1px #000, 0 0 6px 1px #000c; }
+#sc-head::before, #sc-head::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); width: 0; height: 0;
+  border-left: 7px solid transparent; border-right: 7px solid transparent; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+#sc-head::before { top: -1px; border-top: 9px solid #fff; }
+#sc-head::after { bottom: -1px; border-bottom: 9px solid #fff; }
+#sc-head.oncut { background: #ffe94d; }
+#sc-head.oncut::before { border-top-color: #ffe94d; }
+#sc-head.oncut::after { border-bottom-color: #ffe94d; }
 #sc-hover { position: absolute; top: -22px; transform: translateX(-50%); background: #000d; color: #fff; font: 11px var(--mono);
   padding: 2px 6px; border-radius: 3px; white-space: pre; pointer-events: none; z-index: 2; }
 /* analysing: dim the strip, a sliding bar and a big label in the middle, pulsing ✂ button */
