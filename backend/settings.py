@@ -13,6 +13,7 @@ import copy
 import json
 import logging
 import os
+import pwd
 import re
 import signal
 import subprocess
@@ -76,6 +77,133 @@ def detect(cfg: dict, engine) -> dict:
             used.setdefault(c["osd_out"], []).append(f'{c["name"]} OSD')
     cc["used"] = {str(k): v for k, v in used.items()}
     return cc
+
+
+# ------------------------------------------------------------------ casparcg.config: output channels
+VIDEO_MODES = ["PAL", "NTSC", "576p2500", "720p2398", "720p2400", "720p2500", "720p5000", "720p2997", "720p5994",
+               "720p3000", "720p6000", "1080p2398", "1080p2400", "1080i5000", "1080i5994", "1080i6000", "1080p2500",
+               "1080p2997", "1080p3000", "1080p5000", "1080p5994", "1080p6000", "2160p2398", "2160p2400", "2160p2500",
+               "2160p2997", "2160p3000", "2160p5000", "2160p5994", "2160p6000"]
+CC_BACKUPS = ROOT / "data" / "casparcg_config_backups"
+_COMMENT = re.compile(r"<!--.*?-->", re.S)
+
+
+def decklink_count() -> int | None:
+    """DeckLink devices the driver exposes (/dev/blackmagic/io0..), None when unknown."""
+    try:
+        return len([n for n in os.listdir("/dev/blackmagic") if n.startswith("io")]) or None
+    except OSError:
+        return None
+
+
+def running_config(pid: int | None) -> str | None:
+    """The casparcg.config the running server was started with (its last *.config argument)."""
+    if not pid:
+        return None
+    try:
+        args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        cwd = os.readlink(f"/proc/{pid}/cwd")
+    except OSError:
+        return None
+    cfgs = [a.decode(errors="replace") for a in args if a.endswith(b".config")]
+    return os.path.normpath(os.path.join(cwd, cfgs[-1])) if cfgs else None
+
+
+def _channels_span(text: str) -> tuple[int, int]:
+    """Start / end offsets of the real <channels>...</channels> (not the one in the documentation comment)."""
+    comments = [m.span() for m in _COMMENT.finditer(text)]
+    inside = lambda i: any(a <= i < b for a, b in comments)
+    start = next((m.start() for m in re.finditer(r"<channels>", text) if not inside(m.start())), None)
+    if start is None:
+        raise ValueError("casparcg.config 에 <channels> 가 없습니다")
+    end = next((m.end() for m in re.finditer(r"</channels>", text) if m.start() > start and not inside(m.start())), None)
+    if end is None:
+        raise ValueError("casparcg.config 의 </channels> 를 찾을 수 없습니다")
+    return start, end
+
+
+def caspar_channels_model(path: str, pid: int | None) -> dict:
+    """Output channels for the editor: [{video_mode, device (first DeckLink or None), other: [consumer labels]}]."""
+    cc = read_caspar_config(path)
+    rows = []
+    for ch in cc["channels"]:
+        decks = [c for c in ch["consumers"] if c["type"] == "decklink"]
+        rows.append({"video_mode": ch["video_mode"],
+                     "device": int(decks[0]["device"]) if decks and str(decks[0].get("device", "")).isdigit() else None,
+                     "other": [consumer_label(c) for c in ch["consumers"] if c is not (decks[0] if decks else None)]})
+    run = running_config(pid)
+    return {"path": path, "error": cc["error"], "channels": rows, "writable": os.access(path, os.W_OK),
+            "video_modes": VIDEO_MODES, "decklinks": decklink_count(),
+            "running_config": run, "running_other": bool(run and os.path.realpath(run) != os.path.realpath(path)),
+            "chown_cmd": f"sudo chown {pwd.getpwuid(os.getuid()).pw_name} {path}"}
+
+
+def write_caspar_channels(path: str, chans: list[dict]) -> dict:
+    """Rewrite only the <channels> block of casparcg.config: channel count, video-mode and DeckLink device of
+    each channel. Everything else in a channel (other consumers, DeckLink options) is kept from the channel at
+    the same position; a new channel copies the last one. The previous file goes to data/casparcg_config_backups."""
+    if not chans:
+        raise ValueError("출력 채널이 하나도 없습니다")
+    devs = [c.get("device") for c in chans if c.get("device") is not None]
+    if len(devs) != len(set(devs)):
+        raise ValueError("같은 DeckLink 번호를 두 채널에서 쓸 수 없습니다")
+    for i, c in enumerate(chans, 1):
+        if c.get("video_mode") not in VIDEO_MODES:
+            raise ValueError(f"채널 {i}: video-mode '{c.get('video_mode')}' 를 알 수 없습니다")
+        d = c.get("device")
+        if d is not None and (not isinstance(d, int) or d < 1):
+            raise ValueError(f"채널 {i}: DeckLink 번호는 1 이상")
+    if not os.access(path, os.W_OK):
+        raise PermissionError(path)
+    text = Path(path).read_text(encoding="utf-8")
+    a, b = _channels_span(text)
+    old = ET.fromstring(_COMMENT.sub("", text[a:b])).findall("channel")
+    deck_tpl = next((copy.deepcopy(d) for ch in old for d in ch.iter("decklink")), None)
+    if deck_tpl is None:
+        deck_tpl = ET.fromstring("<decklink><device>1</device><embedded-audio>true</embedded-audio>"
+                                 "<latency>normal</latency><keyer>external</keyer><key-only>false</key-only>"
+                                 "<buffer-depth>3</buffer-depth></decklink>")
+    parts = ["<channels>"]
+    for i, c in enumerate(chans):
+        el = copy.deepcopy(old[i] if i < len(old) else old[-1]) if old else ET.Element("channel")
+        vm = el.find("video-mode")
+        if vm is None:
+            vm = ET.Element("video-mode")
+            el.insert(0, vm)
+        vm.text = c["video_mode"]
+        cons = el.find("consumers")
+        if cons is None:
+            cons = ET.SubElement(el, "consumers")
+        decks = cons.findall("decklink")
+        if c.get("device") is None:
+            for d in decks:
+                cons.remove(d)
+            if not len(cons):
+                cons.text = None
+        else:
+            if not decks:
+                decks = [copy.deepcopy(deck_tpl)]
+                cons.insert(0, decks[0])
+            for d in decks[1:]:   # one DeckLink per channel in this editor
+                cons.remove(d)
+            dv = decks[0].find("device")
+            if dv is None:
+                dv = ET.SubElement(decks[0], "device")
+            dv.text = str(c["device"])
+        el.tail = None
+        ET.indent(el, space="    ", level=2)
+        label = f"DeckLink Device {c['device']}" if c.get("device") is not None else "no DeckLink"
+        parts.append(("\n" if i else "") + f"\n        <!-- Channel {i + 1}: {label} -->\n        " + ET.tostring(el, encoding="unicode").rstrip())
+    parts.append("\n    </channels>")
+    new = text[:a] + "".join(parts) + text[b:]
+    ET.fromstring(new.encode("utf-8"))   # still well-formed XML (raises ParseError otherwise)
+    CC_BACKUPS.mkdir(parents=True, exist_ok=True)
+    bak = CC_BACKUPS / f"casparcg.config.{time.strftime('%Y%m%d_%H%M%S')}"
+    bak.write_text(text, encoding="utf-8")
+    with open(path, "w", encoding="utf-8") as f:   # in place: the folder (/usr/share/...) is root's
+        f.write(new)
+    log.info("casparcg.config: %d output channels written (backup %s)", len(chans), bak.name)
+    return {"backup": str(bak)}
 
 
 # ------------------------------------------------------------------ CasparCG log files

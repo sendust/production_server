@@ -162,6 +162,28 @@
     </div>
   </details>
 
+  <!-- casparcg.config output channels -->
+  <section class="card" id="cco-card">
+    <h2>CasparCG 출력 채널 <span class="sub">casparcg.config 편집 · 채널 수 · DeckLink 매핑</span></h2>
+    <div class="body">
+      <div class="note mono" id="cco-path"></div>
+      <div id="cco-hint"></div>
+      <table class="tb" id="cco-table"><thead><tr><th style="width:70px">채널</th><th>비디오 모드</th><th>DeckLink 출력</th><th>그 밖의 출력</th><th style="width:50px"></th></tr></thead><tbody></tbody></table>
+      <div class="row-btns">
+        <button class="ubtn sm" id="cco-add">+ 출력 채널 추가</button>
+        <span class="sp" style="flex:1"></span>
+        <span class="dim" id="cco-msg"></span>
+        <button class="ubtn" id="cco-reload" title="casparcg.config 를 다시 읽기 (저장하지 않은 변경 버림)">되돌리기</button>
+        <button class="ubtn primary" id="cco-save">casparcg.config 저장</button>
+        <button class="ubtn danger" id="cco-save-restart" title="저장한 뒤 CasparCG 서비스를 재시작해 바로 적용 (송출이 멈춥니다)">저장 + CasparCG 재시작</button>
+      </div>
+      <p class="note">CasparCG 는 시작할 때만 casparcg.config 를 읽습니다. 저장한 내용은 <b>CasparCG 재시작 후</b> 적용됩니다.
+        바꾸는 것은 &lt;channels&gt; 부분(채널 수, 비디오 모드, DeckLink 번호)뿐이고, 새 채널은 마지막 채널의 출력 옵션(오디오, keyer 등)을 복사합니다.
+        저장할 때마다 이전 파일을 백엔드의 <code>data/casparcg_config_backups/</code> 에 남깁니다.
+        채널 수를 바꾸면 아래 <b>채널 구성</b>에서 재생 채널 매핑도 맞춰 저장하세요.</p>
+    </div>
+  </section>
+
   <!-- channel plan -->
   <section class="card">
     <h2>채널 구성 <span class="sub" id="cc-path"></span></h2>

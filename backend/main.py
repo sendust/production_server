@@ -1,5 +1,6 @@
 """sendust playlist backend.  Run: ./run.sh  (or .venv/bin/python -m backend.main)"""
 import asyncio
+import xml.etree.ElementTree as ET
 import json
 import logging
 import time
@@ -816,6 +817,30 @@ async def backend_restart(request: Request):
 @api.get("/api/v1/caspar/service")
 async def caspar_service():
     return await app_state.service.status()
+
+
+@api.get("/api/v1/caspar/channels")
+async def caspar_channels():
+    """Output channels of casparcg.config (channel count, video-mode, DeckLink device) for the editor."""
+    return settings_mod.caspar_channels_model(app_state.cfg["casparcg"]["config_path"], app_state.caspar_pid())
+
+
+class CasparChannels(BaseModel):
+    channels: list[dict]
+
+
+@api.post("/api/v1/caspar/channels")
+async def caspar_channels_save(b: CasparChannels, request: Request):
+    path = app_state.cfg["casparcg"]["config_path"]
+    try:
+        r = settings_mod.write_caspar_channels(path, b.channels)
+    except PermissionError:
+        raise HTTPException(403, f"{path} 에 쓸 권한이 없습니다")
+    except (ValueError, ET.ParseError) as e:
+        raise HTTPException(400, str(e))
+    log.warning("casparcg.config output channels changed by %s: %s (applies after a CasparCG restart)",
+                client_ip(request), ", ".join(f"{c.get('video_mode')}/DL{c.get('device')}" for c in b.channels))
+    return {**r, **settings_mod.caspar_channels_model(path, app_state.caspar_pid())}
 
 
 @api.get("/api/v1/caspar/log")

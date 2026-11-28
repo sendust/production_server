@@ -271,6 +271,75 @@ async function loadLog(toBottom) {
 setInterval(() => { if ($("#log-follow").checked) loadLog(false); }, 2000);
 if (logCard.open) loadLog(true);
 
+// ---- casparcg.config output channels ----------------------------------------------------------
+let cco = null, ccoBase = null, ccoModel = null;
+const ccoDirty = () => JSON.stringify(cco) !== JSON.stringify(ccoBase);
+function ccoRender() {
+  const m = ccoModel;
+  $("#cco-path").textContent = `${m.path}${m.decklinks ? ` · DeckLink 장치 ${m.decklinks}개 감지` : ""}`;
+  let hint = "";
+  if (m.error) hint += `<div class="bad-box">casparcg.config 읽기 실패: ${esc(m.error)}</div>`;
+  if (!m.writable) hint += `<div class="warn-box">백엔드가 이 파일을 고칠 권한이 없습니다 (root 소유). 서버에서 한 번 실행하세요:
+    <code class="cmd">${esc(m.chown_cmd)}</code>또는 CasparCG 서비스 설치 스크립트를 다시 실행하면 함께 처리됩니다.</div>`;
+  if (m.running_other) hint += `<div class="warn-box">실행 중인 CasparCG 는 다른 설정 파일을 쓰고 있습니다: <code>${esc(m.running_config)}</code>
+    — 여기서 고친 내용은 그 CasparCG 에 적용되지 않습니다 (설정의 casparcg.config 경로 확인).</div>`;
+  $("#cco-hint").innerHTML = hint;
+  const nDev = Math.max(m.decklinks || 8, ...cco.map(c => c.device || 0));
+  const used = cco.map(c => c.device);
+  $("#cco-table tbody").innerHTML = cco.map((c, i) => `<tr data-i="${i}">
+    <td class="mono">ch${i + 1}</td>
+    <td><select data-f="video_mode">${(m.video_modes.includes(c.video_mode) ? m.video_modes : [c.video_mode, ...m.video_modes])
+      .map(v => `<option ${v === c.video_mode ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></td>
+    <td><select data-f="device"><option value="">없음</option>${Array.from({ length: nDev }, (_, k) => k + 1).map(d =>
+      `<option value="${d}" ${d === c.device ? "selected" : ""}>DeckLink ${d}${d !== c.device && used.includes(d) ? " (다른 채널에서 사용)" : ""}</option>`).join("")}</select></td>
+    <td class="dim">${esc((c.other || []).join(", ")) || "-"}</td>
+    <td><button class="ibtn" data-del="${i}" title="이 출력 채널 삭제" ${cco.length < 2 ? "disabled" : ""}>✕</button></td></tr>`).join("");
+  for (const el of $$("#cco-table [data-f]")) el.onchange = () => {
+    const c = cco[Number(el.closest("tr").dataset.i)];
+    c[el.dataset.f] = el.dataset.f === "device" ? (el.value === "" ? null : Number(el.value)) : el.value;
+    ccoRender();
+  };
+  for (const b of $$("#cco-table [data-del]")) b.onclick = () => { cco.splice(Number(b.dataset.del), 1); ccoRender(); };
+  const dup = used.filter((d, i) => d != null && used.indexOf(d) !== i);
+  const d = ccoDirty();
+  $("#cco-msg").innerHTML = dup.length ? `<span class="bad">DeckLink ${dup[0]} 를 두 채널에서 씁니다</span>`
+    : d ? `<span class="warn">저장하지 않은 변경 (출력 채널 ${ccoBase.length} → ${cco.length})</span>` : "";
+  $("#cco-save").disabled = $("#cco-save-restart").disabled = !d || !!dup.length || !m.writable;
+}
+async function ccoLoad() {
+  ccoModel = await api("caspar/channels");
+  cco = ccoModel.channels.map(c => ({ ...c }));
+  ccoBase = structuredClone(cco);
+  ccoRender();
+}
+$("#cco-add").onclick = () => {
+  const last = cco[cco.length - 1] || { video_mode: "1080i5994", device: null, other: [] };
+  const used = new Set(cco.map(c => c.device));
+  const free = Array.from({ length: ccoModel.decklinks || 8 }, (_, k) => k + 1).find(d => !used.has(d)) ?? null;
+  cco.push({ video_mode: last.video_mode, device: free, other: last.other || [] });
+  ccoRender();
+};
+$("#cco-reload").onclick = () => ccoLoad();
+async function ccoSave(restart) {
+  if (restart && !await ask({ title: "casparcg.config 저장 + CasparCG 재시작", message: "모든 채널의 송출이 멈췄다가 새 구성으로 다시 시작합니다. 계속할까요?",
+      ok: "저장 + 재시작", danger: true })) return;
+  try {
+    const r = await api("caspar/channels", { channels: cco.map(({ video_mode, device }) => ({ video_mode, device })) });
+    toast(`casparcg.config 저장 (이전 파일: ${r.backup.split("/").pop()})`, 3000);
+    ccoModel = r; cco = r.channels.map(c => ({ ...c })); ccoBase = structuredClone(cco); ccoRender();
+    const s = await api("settings");   // channel plan below: new detection, the edited playback channels stay
+    detect = s.detect; renderDetect(); renderChannels();
+  } catch (e) { return toast(`저장 실패: ${e.message}`, 6000); }
+  if (!restart) return void ($("#cco-msg").innerHTML = `<span class="warn">저장됨 — CasparCG 재시작 후 적용</span>`);
+  $("#cco-msg").textContent = "CasparCG 재시작 중…";
+  try { renderService(await api("caspar/service/restart", {}, { timeout: 90000 })); $("#cco-msg").innerHTML = `<span class="ok">재시작 완료</span>`; }
+  catch (e) { $("#cco-msg").innerHTML = `<span class="bad">재시작 실패: ${esc(e.message)}</span>`; pollService(); }
+}
+$("#cco-save").onclick = () => ccoSave(false);
+$("#cco-save-restart").onclick = () => ccoSave(true);
+ccoLoad().catch(e => toast(`casparcg.config 읽기 실패: ${e.message}`, 6000));
+addEventListener("beforeunload", e => { if (cco && ccoDirty()) e.preventDefault(); });
+
 // ---- app-window guide ----------------------------------------------------------------------
 {
   const card = $("#app-card"), key = card.dataset.store;
