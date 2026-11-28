@@ -122,7 +122,8 @@ class App:
         self.roots = Roots(c["media_path"], self.cfg["browser"]["lower_root"])
         self.jobs = Jobs(self.roots, self.hub.broadcast)
         self.players = [Player(ch, c["video_layer"], self.amcp, self.engine, self.media, self.hub.broadcast,
-                               self.cfg["shared_playlist_path"], self.cfg["playlist"]["image_sec"])
+                               self.cfg["shared_playlist_path"], self.cfg["playlist"]["image_sec"],
+                               self.cfg["playlist"]["preload_sec"])
                         for ch in self.cfg["channels"]]
         self.osd = Osd(self.cfg, self.amcp, self.engine, self.players, self.cfg["http"]["port"])
         self.sdi = SdiPreview(self.cfg, self.amcp, self.engine, self.players)
@@ -800,9 +801,16 @@ class SettingsSave(BaseModel):
 @api.post("/api/v1/settings")
 async def save_settings(b: SettingsSave, request: Request):
     try:
-        settings_mod.save_config(b.config, b.password)
+        saved = settings_mod.save_config(b.config, b.password)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    # preload time needs no restart: applies from the next preload on every channel
+    pre = float((saved.get("playlist") or {}).get("preload_sec", app_state.cfg["playlist"]["preload_sec"]))
+    if pre != app_state.cfg["playlist"]["preload_sec"]:
+        app_state.cfg["playlist"]["preload_sec"] = pre
+        for p in app_state.players:
+            p.preload_sec = pre
+        log.info("playlist preload time -> %.1f s (applied live)", pre)
     log.info("settings saved (client %s); backend restart applies them", client_ip(request))
     return {"ok": True, "restart_required": True}
 

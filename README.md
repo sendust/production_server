@@ -72,6 +72,7 @@ chrome.exe --app=http://<서버>:8300/launcher.html          # Windows 바로가
 | `browser.lower_root` | 미디어 브라우저 아래 판넬 시작 경로 (기본 `/mnt`) |
 | `shared_playlist_path` | 공유 플레이리스트 A~D 저장 폴더 (호스트·채널 간 공유). LIST 1~9 는 채널마다 따로 `data/playlists/ch<idx>/slot_N.json`, 저장할 때마다 이전 파일을 `slot_N.prev.json` 으로 남긴다 |
 | `playlist.image_sec` | 이미지 항목 기본 길이(초) |
+| `playlist.preload_sec` | 플레이리스트 재생 시 현재 클립이 끝나기 몇 초 전에 다음 클립을 `LOADBG … AUTO` 할지 (1~60, 기본 5, 저장 즉시 적용) |
 | `osd.enabled`, `osd.update_frames`, `osd.offset_frames`, `osd.box` | OSD 사용, 갱신 주기(프레임, 기본 4), TC 지연 보정(프레임), 반투명 배경 |
 | `osd.timecode` | `enabled`, `label`, `x`, `y`, `size` (화면 비율). TC 종류는 재생 창을 따른다(`channels[].tc_mode`: 빨간 TC = 파일에 기록된 TC, 흰 TC = 경과) |
 | `osd.filename` | `enabled`, `x`, `y`, `size` |

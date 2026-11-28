@@ -39,7 +39,7 @@ DEFAULTS = {
         "filename": {"enabled": True, "x": 0.05, "y": 0.06, "size": 0.03},
     },
     "zoom_timeline": {"seconds": 5},
-    "playlist": {"image_sec": 10},
+    "playlist": {"image_sec": 10, "preload_sec": 5},   # preload_sec: LOADBG ... AUTO of the next item this long before the end
     # args "" = sdi_preview.DEFAULT_ARGS (CasparCG ffmpeg consumer option syntax)
     "sdi_preview": {"rtsp_base": "rtsp://127.0.0.1:8554", "path_prefix": "sendust_ch", "webrtc_port": 8889, "args": ""},
     "total_sdi_consumer": 0,

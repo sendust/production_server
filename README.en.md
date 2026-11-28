@@ -75,6 +75,7 @@ Samples: `config_samples/` (1 playback channel + OSD, 3 playback channels withou
 | `browser.lower_root` | start path of the media browser's bottom panel (default `/mnt`) |
 | `shared_playlist_path` | folder of the shared playlists A–D (shared between hosts and channels). LIST 1–9 are per channel in `data/playlists/ch<idx>/slot_N.json`; every save keeps the previous file as `slot_N.prev.json` |
 | `playlist.image_sec` | default duration of image items (seconds) |
+| `playlist.preload_sec` | playlist play: the next item is `LOADBG … AUTO`ed this many seconds before the current one ends (1–60, default 5; applied on save without a restart) |
 | `osd.enabled`, `osd.update_frames`, `osd.offset_frames`, `osd.box` | OSD on/off, refresh interval (frames, default 4), TC delay compensation (frames), translucent box |
 | `osd.timecode` | `enabled`, `label`, `x`, `y`, `size` (fractions of the frame). The TC kind follows the playback window (`channels[].tc_mode`: red TC = file TC, white TC = elapsed) |
 | `osd.filename` | `enabled`, `x`, `y`, `size` |

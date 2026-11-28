@@ -328,6 +328,9 @@ def current_file_config() -> dict:
     return config_mod.load()
 
 
+PRELOAD_MIN, PRELOAD_MAX = 1, 60   # playlist.preload_sec range (s)
+
+
 def validate(cfg: dict) -> list[str]:
     errs = []
     chans = cfg.get("channels") or []
@@ -348,6 +351,9 @@ def validate(cfg: dict) -> list[str]:
             seen[v] = name
         if c.get("tc_mode") not in config_mod.PLAYER_TC_MODES:
             errs.append(f"{name}: tc_mode 는 source / elapsed")
+    pre = (cfg.get("playlist") or {}).get("preload_sec", 5)
+    if isinstance(pre, bool) or not isinstance(pre, (int, float)) or not PRELOAD_MIN <= pre <= PRELOAD_MAX:
+        errs.append(f"playlist.preload_sec 는 {PRELOAD_MIN}~{PRELOAD_MAX} 초")
     port = (cfg.get("http") or {}).get("port")
     if not isinstance(port, int) or not 1 <= port <= 65535:
         errs.append("http.port 가 올바르지 않습니다")

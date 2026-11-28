@@ -9,7 +9,7 @@ CHANNEL frames (1080i5994 -> 59.94/s), so every value goes through _ch().
 
 Playlist play
 -------------
-When enabled, the next item is LOADBG ... AUTO'ed PRELOAD_SEC before the current one ends, so
+When enabled, the next item is LOADBG ... AUTO'ed preload_sec (playlist.preload_sec) before the current one ends, so
 CasparCG switches without a gap.  A pause line (or the end of the list without playlist loop)
 means nothing is preloaded and the channel holds the last frame.  The switch is detected from
 OSC: background was seen loaded, is now empty, and the foreground path is the preloaded file.
@@ -27,13 +27,13 @@ from .playlist import Playlist
 log = logging.getLogger("player")
 
 LOG_SIZE = 200
-PRELOAD_SEC = 5.0
+DEFAULT_PRELOAD_SEC = 5.0
 LOOP_MODES = ("none", "single", "playlist")
 
 
 class Player:
     def __init__(self, cfg_ch: dict, layer: int, amcp: Amcp, engine: Engine, media: Media, emit,
-                 shared_path: str, image_sec: float):
+                 shared_path: str, image_sec: float, preload_sec: float = DEFAULT_PRELOAD_SEC):
         self.idx = cfg_ch["channel_index"]
         self.name = cfg_ch["name"]
         self.clean = cfg_ch["clean_out"]
@@ -45,6 +45,7 @@ class Player:
         self.logs: deque = deque(maxlen=LOG_SIZE)
         self.loop_mode = "none"
         self.pl = Playlist(self.idx, media, shared_path, image_sec)
+        self.preload_sec = float(preload_sec)   # settings save updates it live
         self.preloaded: dict | None = None  # {item_id, file, in, out, key, bg_seen, loaded}
         self._adopting = False
         self._changed_at = 0.0  # monotonic time of our last load/eject; engine sync waits a bit after it
@@ -220,7 +221,7 @@ class Player:
         if pos is None:
             return
         remaining = (self.loaded["out"] - pos) / self._src_fps()
-        if remaining > PRELOAD_SEC:
+        if remaining > self.preload_sec:
             return
         loaded = await self._loaded_from_item(nxt)
         await self._send(f"LOADBG {self.addr} {self._clip_args(loaded)} AUTO")
