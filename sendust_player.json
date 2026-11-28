@@ -23,7 +23,7 @@
   "shared_playlist_path": "/mnt/storage1",
 
   "osd": {
-    "enabled": true,
+    "enabled": false,
     "update_frames": 4,
     "offset_frames": 1,
     "box": true,
@@ -37,7 +37,7 @@
   "total_sdi_consumer": 3,
 
   "channels": [
-    { "channel_index": 0, "name": "PLAY 1", "clean_out": 1, "osd_out": null, "tc_mode": "elapsed" },
+    { "channel_index": 0, "name": "PLAY 1", "clean_out": 1, "osd_out": null, "tc_mode": "source" },
     { "channel_index": 1, "name": "PLAY 2", "clean_out": 2, "osd_out": null, "tc_mode": "elapsed" },
     { "channel_index": 2, "name": "PLAY 3", "clean_out": 3, "osd_out": null, "tc_mode": "elapsed" }
   ]
