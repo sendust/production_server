@@ -271,6 +271,21 @@ async function loadLog(toBottom) {
 setInterval(() => { if ($("#log-follow").checked) loadLog(false); }, 2000);
 if (logCard.open) loadLog(true);
 
+// ---- app-window guide ----------------------------------------------------------------------
+{
+  const card = $("#app-card"), key = card.dataset.store;
+  const url = `${location.origin}/launcher.html`;
+  card.querySelector("code.u").textContent = url;
+  card.querySelector("code.o").textContent = location.origin;
+  $("#app-cmd").textContent = `chrome.exe --app=${url}`;
+  card.open = lstore.get(key, "0") === "1";
+  card.ontoggle = () => lstore.set(key, card.open ? "1" : "0");
+  for (const c of card.querySelectorAll("[data-copy]")) {
+    c.title = "클릭하면 복사";
+    c.onclick = async () => toast(await copyText(c.textContent) ? `복사됨: ${c.textContent}` : "복사 실패", 1500);
+  }
+}
+
 // ---- load ---------------------------------------------------------------------------------
 async function load() {
   const r = await api("settings");

@@ -53,6 +53,13 @@
   details.card[open] > summary h2::before { content: "▾"; }
   details.card:not([open]) > summary h2 { border-bottom: 0; }
   .log-tools select { width: auto; }
+  .guide { font-size: 14px; line-height: 1.6; }
+  .guide h3 { margin: 14px 0 4px; font-size: 15px; color: var(--cyan); }
+  .guide ol, .guide ul { margin: 4px 0; padding-left: 22px; }
+  .guide li { margin: 3px 0; }
+  .guide code { background: #0d0f12; border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; }
+  .guide [data-copy] { cursor: copy; }
+  .guide [data-copy]:hover { border-color: var(--cyan); }
   pre.logview { margin: 8px 0 0; height: 440px; min-height: 120px; resize: vertical; overflow: auto; background: #0d0f12; border: 1px solid var(--line);
     border-radius: 4px; padding: 6px 8px; font: 12px/1.45 var(--mono); white-space: pre; user-select: text; color: #c9d1d9; }
   pre.logview .w { color: #ffd27a; } pre.logview .e { color: #ff8a80; font-weight: 700; } pre.logview .d { color: #7d8590; }
@@ -82,6 +89,42 @@
       <p class="note">정지 / 재시작하면 모든 송출이 멈춥니다. 정지 뒤에는 DeckLink 가 풀리도록 8초 기다립니다.</p>
     </div>
   </section>
+
+  <!-- how to run the UI as an app window (folded by default; open state remembered) -->
+  <details class="card fold" id="app-card" data-store="sp.appGuideOpen">
+    <summary><h2>앱 창으로 등록하기 <span class="sub">주소창 없는 런처 · 재생 창</span></h2></summary>
+    <div class="body guide">
+      <p>웹 페이지는 스스로 주소창을 숨길 수 없습니다. 런처를 <b>앱 창</b>으로 띄우면, 런처가 여는 재생 창 · 미디어 브라우저 · 로그 창도
+        모두 주소창 없이 열립니다. 작업용 PC 에서 아래 중 한 가지로 한 번만 등록하세요.</p>
+
+      <h3>방법 1. Chrome / Edge 메뉴에서 설치 (가장 쉬움)</h3>
+      <ol>
+        <li>Chrome 에서 런처 주소를 엽니다: <code class="u" data-copy></code></li>
+        <li>Chrome: 오른쪽 위 <b>⋮</b> → <b>전송, 저장, 공유</b> → <b>페이지를 앱으로 설치…</b> (또는 <b>바로가기 만들기…</b> 에서 <b>"창으로 열기"</b> 체크)<br>
+          Edge: <b>…</b> → <b>앱</b> → <b>이 사이트를 앱으로 설치</b></li>
+        <li>바탕화면 · 시작 메뉴에 "sendust playlist" 아이콘이 생깁니다. 작업 표시줄에 고정해 두면 편합니다.</li>
+      </ol>
+
+      <h3>방법 2. 바로가기 직접 만들기 (Windows)</h3>
+      <ol>
+        <li>바탕화면 오른쪽 클릭 → <b>새로 만들기</b> → <b>바로 가기</b></li>
+        <li>항목 위치에 아래 한 줄을 붙여 넣습니다 (Edge 는 <code>msedge.exe</code>):
+          <code class="cmd" id="app-cmd" data-copy></code></li>
+        <li>이름을 <b>sendust playlist</b> 로 하고 마침. 아이콘을 더블클릭하면 런처가 앱 창으로 열립니다.</li>
+      </ol>
+      <p class="note">Chrome 위치가 다르면 <code>chrome.exe</code> 앞에 전체 경로를 씁니다:
+        <code>"C:\Program Files\Google\Chrome\Application\chrome.exe" --app=…</code></p>
+
+      <h3>함께 해 둘 것</h3>
+      <ul>
+        <li><b>팝업 허용</b> — 브라우저는 클릭 한 번에 창 하나만 열어 줍니다. "일괄 실행"으로 재생 창을 한 번에 모두 열려면
+          <code>chrome://settings/content/popups</code> → <b>팝업 전송 및 리디렉션 사용이 허용됨</b> → 추가 → <code class="o" data-copy></code></li>
+        <li><b>런처를 화면 왼쪽에 붙이기</b> — 런처가 넓은 창으로 열리면 아래쪽 <b>"런처 창으로"</b> 버튼을 누르세요.
+          왼쪽 끝에 붙는 좁은 창으로 다시 열리고, 재생 창은 그 오른쪽에 나머지 폭을 나눠 한 줄로 열립니다.</li>
+      </ul>
+      <p class="note">코드 상자를 클릭하면 클립보드로 복사됩니다.</p>
+    </div>
+  </details>
 
   <!-- CasparCG log (folded by default; open state remembered) -->
   <details class="card" id="log-card">
