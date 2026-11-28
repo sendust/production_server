@@ -1,7 +1,21 @@
 // Playlist panel of the playback window.
-import { $, $$, api, esc, ask, toast, durTc, framesToTc, tcToFrames, DND_MEDIA, openWin, resizableColumns, rawUrl, setDragUrls, copyText } from "./common.js";
+import { $, $$, api, esc, ask, toast, durTc, framesToTc, tcToFrames, DND_MEDIA, openWin, rawUrl, setDragUrls, copyText, fmtBytes } from "./common.js";
 
 const DND_PL = "application/x-sendust-plitem";
+const DND_COL = "application/x-sendust-plcol";
+
+// playlist columns after "#": shown / hidden (Columns select), order (drag a header), width (drag its
+// right edge) -- per channel in localStorage
+const COLS = {
+  name: { label: "Name", cls: "name" },
+  kind: { label: "Kind", cls: "kind dim" },
+  in: { label: "In", cls: "r tc in" },
+  out: { label: "Out", cls: "r tc out" },
+  dur: { label: "Duration", cls: "r tc dur" },
+  onair: { label: "On-air", cls: "r tc dim onair", title: "예상 송출 시각" },
+  size: { label: "File size", cls: "r size dim" },
+};
+const COL_DEFAULT = { order: ["name", "kind", "in", "out", "dur", "onair", "size"], hidden: ["size"], widths: {} };
 const SLOTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D"];
 
 const itemFrames = it => it.type === "clip" ? Math.max(0, it.out - it.in) : 0;
@@ -22,8 +36,116 @@ export class PlaylistUI {
     this.anchor = null;
     this.list = $("#pl");
     this.tbody = $("#pl tbody");
+    this._colKey = `sp.plCols2.ch${this.ch}`;
+    this.cols = this._loadCols();
     this._bind();
-    resizableColumns($("table", this.list), `sp.plCols.ch${this.ch}`);
+    this._bindCols();
+    this.renderHead();
+  }
+
+  // ---- columns ------------------------------------------------------------------
+  _loadCols() {
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem(this._colKey)); } catch { /* none */ }
+    const order = (c?.order || []).filter(k => COLS[k]);
+    for (const k of COL_DEFAULT.order) if (!order.includes(k)) order.push(k);   // columns added later
+    return { order, hidden: (c?.hidden ?? COL_DEFAULT.hidden).filter(k => COLS[k]), widths: c?.widths || {} };
+  }
+  _saveCols() { try { localStorage.setItem(this._colKey, JSON.stringify(this.cols)); } catch { /* private mode */ } }
+  visCols() { return this.cols.order.filter(k => !this.cols.hidden.includes(k)); }
+
+  renderHead() {
+    const vis = this.visCols(), last = vis[vis.length - 1], w = this.cols.widths;
+    const fixed = vis.some(k => k !== last && w[k]);
+    const table = $("table", this.list);
+    table.classList.add("rzt");
+    table.classList.toggle("fixed", fixed);
+    $("thead", this.list).innerHTML = `<tr><th class="c-n">#</th>${vis.map(k => {
+      const c = COLS[k], r = c.cls.includes("r ") || c.cls === "r" ? "r" : "";
+      const st = fixed && k !== last && w[k] ? ` style="width:${w[k]}px"` : "";
+      return `<th class="${r}" data-col="${k}" draggable="true"${st} title="${esc(c.title || "")}${c.title ? "\n" : ""}끌어서 순서 바꾸기 · 오른쪽 끝을 끌어서 폭 조절 (더블클릭: 자동)">${c.label}${k !== last ? '<span class="rz"></span>' : ""}</th>`;
+    }).join("")}</tr>`;
+    $$("#pl-colmenu input").forEach(i => { i.checked = vis.includes(i.value); });
+    this.render();
+  }
+
+  _bindCols() {
+    // Columns select: a check list of the columns
+    const btn = $("#pl-cols"), menu = $("#pl-colmenu");
+    menu.innerHTML = COL_DEFAULT.order.map(k => `<label><input type="checkbox" value="${k}"> ${COLS[k].label}</label>`).join("") +
+      '<button class="ibtn" data-reset>기본값</button>';
+    btn.onclick = e => { e.stopPropagation(); menu.classList.toggle("hidden"); };
+    document.addEventListener("pointerdown", e => { if (!menu.contains(e.target) && e.target !== btn) menu.classList.add("hidden"); });
+    menu.addEventListener("change", e => {
+      const k = e.target.value, h = new Set(this.cols.hidden);
+      if (e.target.checked) h.delete(k); else h.add(k);
+      if (h.size >= this.cols.order.length) { e.target.checked = true; return toast("열을 하나 이상 표시해야 합니다"); }
+      this.cols.hidden = [...h];
+      this._saveCols(); this.renderHead();
+    });
+    $("[data-reset]", menu).onclick = () => {
+      this.cols = structuredClone(COL_DEFAULT);
+      this._saveCols(); this.renderHead();
+    };
+    const head = $("thead", this.list);
+    // width: drag the right edge of a header (never the last column, it takes the rest)
+    head.addEventListener("pointerdown", e => {
+      const h = e.target.closest(".rz"); if (!h) return;
+      e.preventDefault(); e.stopPropagation();
+      const th = h.closest("th"), k = th.dataset.col, vis = this.visCols();
+      th.draggable = false;
+      const w = this.cols.widths;
+      // first resize: freeze every column at its current width, so nothing jumps
+      $$("th[data-col]", head).forEach(t => { if (!w[t.dataset.col]) w[t.dataset.col] = Math.ceil(t.getBoundingClientRect().width); });
+      delete w[vis[vis.length - 1]];
+      const x0 = e.clientX, w0 = w[k];
+      h.setPointerCapture(e.pointerId);
+      h.classList.add("drag");
+      const move = ev => { w[k] = Math.max(36, Math.round(w0 + ev.clientX - x0)); th.style.width = `${w[k]}px`; $("table", this.list).classList.add("fixed"); };
+      const up = () => {
+        h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up);
+        this._saveCols(); this.renderHead();
+      };
+      h.addEventListener("pointermove", move);
+      h.addEventListener("pointerup", up);
+    });
+    head.addEventListener("dblclick", e => {
+      if (!e.target.closest(".rz")) return;
+      this.cols.widths = {}; this._saveCols(); this.renderHead();
+    });
+    // order: drag a header onto another one
+    const mark = (th, after) => {
+      $$("th.coldrop-l, th.coldrop-r", head).forEach(t => t.classList.remove("coldrop-l", "coldrop-r"));
+      if (th) th.classList.add(after ? "coldrop-r" : "coldrop-l");
+    };
+    const side = (e, th) => { const r = th.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
+    head.addEventListener("dragstart", e => {
+      const th = e.target.closest("th[data-col]"); if (!th) return;
+      e.dataTransfer.setData(DND_COL, th.dataset.col);
+      e.dataTransfer.effectAllowed = "move";
+      e.stopPropagation();
+    });
+    head.addEventListener("dragover", e => {
+      const th = e.target.closest("th[data-col]");
+      if (!th || !e.dataTransfer.types.includes(DND_COL)) return;
+      e.preventDefault(); e.stopPropagation();
+      mark(th, side(e, th));
+    });
+    head.addEventListener("dragleave", e => { if (!head.contains(e.relatedTarget)) mark(null); });
+    head.addEventListener("dragend", () => mark(null));
+    head.addEventListener("drop", e => {
+      const th = e.target.closest("th[data-col]"), k = e.dataTransfer.getData(DND_COL);
+      mark(null);
+      if (!th || !k) return;
+      e.preventDefault(); e.stopPropagation();
+      const o = this.cols.order.filter(x => x !== k);
+      let at = o.indexOf(th.dataset.col);
+      if (at < 0) return;
+      if (side(e, th)) at++;
+      o.splice(at, 0, k);
+      this.cols.order = o;
+      this._saveCols(); this.renderHead();
+    });
   }
 
   op(op, body = {}) {
@@ -51,23 +173,28 @@ export class PlaylistUI {
     const p = this.getPlayer();
     const cur = pl.current_id;
     const pre = p?.preloaded;
+    const vis = this.visCols();
     let n = 0;
     const rows = pl.items.map((it, i) => {
       const cls = [it.type === "pause" ? "pause" : "", it.id === cur ? "cur" : "", it.id === pre ? "next" : "",
         this.sel.has(it.id) ? "sel" : "", it.missing ? "missing" : ""].join(" ");
       if (it.type === "pause") {
-        return `<tr class="${cls}" data-id="${it.id}" data-i="${i}" draggable="true"><td colspan="7">PAUSE</td></tr>`;
+        return `<tr class="${cls}" data-id="${it.id}" data-i="${i}" draggable="true"><td colspan="${vis.length + 1}">PAUSE</td></tr>`;
       }
       n++;
       const img = it.kind === "image";   // IN / OUT: clip start = 00:00:00:00, not the MXF timecode
+      const base = it.file.split("/").pop();
+      const cell = {
+        name: () => `<td class="name" title="${esc(it.file)}${it.name !== base ? `\n(이름 변경됨: ${esc(base)})` : ""}">${esc(it.name)}${it.name !== base ? ' <i class="renamed">✎</i>' : ""}</td>`,
+        kind: () => `<td class="kind dim">${esc(it.kind)}${it.audio_ch ? ` · ${it.audio_ch}ch` : ""}</td>`,
+        in: () => `<td class="r tc in">${img ? "" : framesToTc(it.in, it.fps, it.drop)}</td>`,
+        out: () => `<td class="r tc out">${img ? "" : framesToTc(it.out, it.fps, it.drop)}</td>`,
+        dur: () => `<td class="r tc dur" data-dur="${it.id}">${durTc(itemFrames(it), it)}</td>`,
+        onair: () => `<td class="r tc dim onair" data-eta="${it.id}"></td>`,
+        size: () => `<td class="r size dim">${it.size != null ? fmtBytes(it.size) : ""}</td>`,
+      };
       return `<tr class="${cls}" data-id="${it.id}" data-i="${i}" draggable="true">
-        <td class="c-n">${n}</td>
-        <td class="name" title="${esc(it.file)}">${esc(it.name)}</td>
-        <td class="dim">${esc(it.kind)}${it.audio_ch ? ` · ${it.audio_ch}ch` : ""}</td>
-        <td class="r tc in">${img ? "" : framesToTc(it.in, it.fps, it.drop)}</td>
-        <td class="r tc out">${img ? "" : framesToTc(it.out, it.fps, it.drop)}</td>
-        <td class="r tc">${durTc(itemFrames(it), it)}</td>
-        <td class="r tc dim" data-eta="${it.id}"></td></tr>`;
+        <td class="c-n">${n}</td>${vis.map(k => cell[k]()).join("")}</tr>`;
     });
     this.tbody.innerHTML = rows.join("");
     $(".pl-empty", this.list).classList.toggle("hidden", pl.items.length > 0);
@@ -106,10 +233,21 @@ export class PlaylistUI {
     const curIdx = pl.items.findIndex(i => i.id === pl.current_id);
     $$("[data-eta]", this.tbody).forEach(td => td.textContent = "");
     this.live = null;
-    if (curIdx < 0 || !p?.loaded || p.loaded.item_id !== pl.current_id) return;
+    const live = curIdx >= 0 && p?.loaded && p.loaded.item_id === pl.current_id;
+    $$("td.prog", this.tbody).forEach(td => { if (!live || td.dataset.dur !== pl.current_id) td.classList.remove("prog"); });
+    if (!live) return;
     const cur = pl.items[curIdx];
     const fps = cur.fps[0] / cur.fps[1];
     const pos = p.pos ?? cur.in;
+    // playing line: the duration cell is a progress bar (played part filled, the rest empty)
+    const durTd = $(`[data-dur="${cur.id}"]`, this.tbody);
+    if (durTd) {
+      const len = Math.max(1, cur.out - cur.in);
+      const f = Math.max(0, Math.min(1, (pos - cur.in) / len));
+      durTd.classList.add("prog");
+      durTd.style.setProperty("--p", `${(f * 100).toFixed(2)}%`);
+      durTd.title = `${(f * 100).toFixed(1)}% 재생 · 남은 ${durTc(Math.max(0, cur.out - pos), cur)}`;
+    }
     let remain = Math.max(0, (cur.out - pos) / fps);
     let t = Date.now() + remain * 1000;
     const fmt = ms => new Date(ms).toLocaleTimeString("ko-KR", { hour12: false });
@@ -322,9 +460,16 @@ export class PlaylistUI {
       if (!urls.length) return toast("클립을 먼저 선택하세요");
       toast(await copyText(urls.join("\n")) ? `URL ${urls.length}개 복사됨` : urls.join("\n"), 2500);
     });
+    // Rename: the NAME shown for the selected line (the file on disk is not renamed). Empty = file name.
     $("#pl-rename") && ($("#pl-rename").onclick = async () => {
-      const name = await ask({ title: "리스트 이름", message: "SAVE 하면 이 이름으로 저장됩니다", input: this.pl.name || "", ok: "변경" });
-      if (name) this.op("rename", { name });
+      const ids = this.selectedIds();
+      const it = ids.length === 1 ? this.pl.items.find(i => i.id === ids[0]) : null;
+      if (!it || it.type !== "clip") return toast("이름을 바꿀 클립 한 줄을 선택하세요");
+      const base = it.file.split("/").pop();
+      const name = await ask({ title: "표시 이름 변경", message: `플레이리스트에 보이는 이름만 바뀝니다 (파일 ${base} 은 그대로) · 비워 두면 파일 이름으로 돌아갑니다.`,
+        input: it.name, ok: "변경" });
+      if (name === null || name === undefined || name === false) return;
+      this.op("rename_item", { id: it.id, name: String(name) });
     });
     $("#pl-export") && ($("#pl-export").onclick = () => this.exportCsv());
     $("#pl-pause").onclick = () => {

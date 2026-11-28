@@ -88,7 +88,17 @@ class Playlist:
         except OSError:
             pass
 
+    def _fill_sizes(self):
+        """Items saved before file sizes were recorded: stat once (kept in the item)."""
+        for it in self.items:
+            if it.get("type") == "clip" and "size" not in it:
+                try:
+                    it["size"] = self.media.abs(it["file"]).stat().st_size
+                except (OSError, ValueError):
+                    it["size"] = None
+
     def view(self) -> dict:
+        self._fill_sizes()
         return {"ch": self.ch, "items": self.items, "enabled": self.enabled, "slot": self.slot, "name": self.name,
                 "current_id": self.current_id, "version": self.version, "slots": self.slot_info()}
 
@@ -148,7 +158,7 @@ class Playlist:
         return {
             "id": _new_id(), "type": "clip", "file": file, "name": file.rsplit("/", 1)[-1],
             "kind": info["kind"], "frames": frames, "fps": fps, "drop": info["drop"], "tc_start": info["tc_start"],
-            "audio_ch": info["audio"]["channels"], "in": a, "out": b, "missing": False,
+            "audio_ch": info["audio"]["channels"], "in": a, "out": b, "missing": False, "size": info.get("_size"),
         }
 
     async def add(self, files: list[str], at: int | None = None) -> list[dict]:
@@ -242,7 +252,9 @@ class Playlist:
             "format": "sendust_playlist/1", "name": self.name, "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "host": socket.gethostname(), "media_path": str(self.media.root),
             "items": [{"type": "pause"} if it["type"] == "pause" else
-                      {"type": "clip", "file": it["file"], "in": it["in"], "out": it["out"]} for it in self.items],
+                      {"type": "clip", "file": it["file"], "in": it["in"], "out": it["out"],
+                       **({"name": it["name"]} if it.get("name") != os.path.basename(it["file"]) else {})}
+                      for it in self.items],
         }
         _atomic_write(self.slot_path(slot), data, keep_prev=True)
         self.slot = slot
@@ -257,10 +269,13 @@ class Playlist:
                 items.append({"id": _new_id(), "type": "pause", "name": "── PAUSE ──"})
                 continue
             try:
-                items.append(await self.make_item(e["file"], e.get("in"), e.get("out")))
+                it = await self.make_item(e["file"], e.get("in"), e.get("out"))
+                if e.get("name"):
+                    it["name"] = str(e["name"])[:200]   # renamed line (Rename button)
+                items.append(it)
             except (OSError, ValueError, RuntimeError):
                 missing += 1
-                items.append({"id": _new_id(), "type": "clip", "file": e["file"], "name": os.path.basename(e["file"]),
+                items.append({"id": _new_id(), "type": "clip", "file": e["file"], "name": str(e.get("name") or os.path.basename(e["file"]))[:200],
                               "kind": "missing", "frames": 0, "fps": [30000, 1001], "drop": True,
                               "tc_start": "00:00:00;00", "audio_ch": 0, "in": e.get("in", 0), "out": e.get("out", 0),
                               "missing": True})
@@ -270,6 +285,16 @@ class Playlist:
         self.current_id = None
         self.changed()
         return missing
+
+    def rename_item(self, item_id: str, name: str) -> dict:
+        """Display name of one clip line (the file is not touched). Empty = back to the file name."""
+        it = self.get(item_id)
+        if not it or it["type"] != "clip":
+            raise ValueError("no such clip item")
+        name = (name or "").strip()[:200]
+        it["name"] = name or os.path.basename(it["file"])
+        self.changed()
+        return it
 
     def rename(self, name: str):
         name = (name or "").strip()[:60]

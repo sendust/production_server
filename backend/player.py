@@ -495,6 +495,11 @@ class Player:
             await self.cue(b.id, play=bool(b.on))
         elif op == "rename":
             pl.rename(b.name or "")
+        elif op == "rename_item":
+            it = pl.rename_item(b.id, b.name or "")
+            if self.loaded and self.loaded.get("item_id") == b.id:
+                self.loaded["name"] = it["name"]
+            self.logmsg(f"playlist item renamed: {it['name']}")
         else:
             raise ValueError(f"unknown playlist op {op}")
         self.pl_changed()
