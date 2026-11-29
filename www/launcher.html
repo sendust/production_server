@@ -100,21 +100,36 @@ function open(name, url, r) {
   return w;
 }
 // Playback windows in one row right of the launcher. The rest of the screen width is split into
-// k columns (창 폭 select: 자동 = number of channels, 전체 = 1, 1/2 .. 1/6), so launcher width +
-// k x window width = screen width; window i goes to column i mod k. place() fits the visible frame.
+// k columns (창 폭 select: 자동 = number of channels, 전체 = 1, 1/2 .. 1/6) with GAP px between the
+// launcher and the windows and between neighbouring windows; window i goes to column i mod k. place() fits the visible frame.
 const lget = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const lset = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 $("#pw").value = lget("sp.launcher.cols", "0");
 $("#pw").onchange = e => lset("sp.launcher.cols", e.target.value);
+// Left edge of the area right of the launcher: the launcher's measured visible right edge (not the
+// LW constant -- the browser may make it wider than asked, and the frame estimate can be off by a
+// pixel or two, which made the first window overlap) + GAP px of free space.
+const GAP = 5;
+function areaLeft() {
+  const s = scr();
+  let right = s.x + LW;
+  try {
+    const fw = window.outerWidth - window.innerWidth;
+    const b = fw >= 12 ? Math.round(fw / 2) : 0;
+    const r = window.screenX + window.outerWidth - b;
+    if (r > s.x && r < s.x + s.w / 2) right = r;
+  } catch { /* */ }
+  return right + GAP;
+}
 function playRect(i) {
   const s = scr(), n = Math.max(1, info?.channels.length ?? 1);
   const k = Number($("#pw").value) || n;
-  const W = Math.floor((s.w - LW) / k);
-  return { x: s.x + LW + (i % k) * W, y: s.y, w: W, h: s.h };
+  const L = areaLeft(), W = Math.floor((s.x + s.w - L - (k - 1) * GAP) / k);
+  return { x: L + (i % k) * (W + GAP), y: s.y, w: W, h: s.h };
 }
 const openPlay = (idx, i) => open(`sendust_player_${idx}`, `/player.html?ch=${idx}`, playRect(i));
-const openBrowser = () => { const s = scr(); return open("sendust_browser", "/browser.html", { x: s.x + LW, y: s.y, w: Math.min(1400, s.w - LW), h: Math.round(s.h * 0.9) }); };
-const openLog = () => { const s = scr(); const h = Math.round(s.h * 0.4); return open("sendust_log", "/log.html", { x: s.x + LW, y: s.y + s.h - h, w: s.w - LW, h }); };
+const openBrowser = () => { const s = scr(), L = areaLeft(); return open("sendust_browser", "/browser.html", { x: L, y: s.y, w: Math.min(1400, s.x + s.w - L), h: Math.round(s.h * 0.9) }); };
+const openLog = () => { const s = scr(), L = areaLeft(); const h = Math.round(s.h * 0.4); return open("sendust_log", "/log.html", { x: L, y: s.y + s.h - h, w: s.x + s.w - L, h }); };
 
 $("#b-browser").onclick = openBrowser;
 $("#b-settings").onclick = () => window.open("/settings.html", "sendust_settings");   // a normal tab, not a popup
