@@ -1,5 +1,5 @@
 // Playback window (uMP-style layout, sized for HD): one page per playback channel (?ch=<channel_index>).
-import { $, $$, api, connectWs, framesToTc, durTc, tcToFrames, esc, toast, addLogout, openWin, blurField, freeKeys } from "./common.js";
+import { $, $$, api, connectWs, framesToTc, durTc, tcToFrames, esc, toast, ask, addLogout, openWin, blurField, freeKeys } from "./common.js";
 import { initTheme } from "./theme.js";
 import { PlaylistUI, secTc } from "./playlist_ui.js";
 import { Scenes } from "./scenes.js";
@@ -296,7 +296,13 @@ connectWs(m => {
 // ---------------------------------------------------------------- transport
 const noFocus = b => b.addEventListener("mousedown", e => e.preventDefault());   // keep shortcuts alive
 $$(".ubtn, .ibtn").forEach(noFocus);
-$$("[data-act]").forEach(b => b.onclick = () => cmd(b.dataset.act));
+$$("[data-act]").forEach(b => b.onclick = async () => {
+  const a = b.dataset.act;
+  // PREV / NEXT replace the clip on the layer: ask first while it is on air
+  if ((a === "prev" || a === "next") && S.p?.status === "playing" &&
+      !await ask({ title: a.toUpperCase(), message: `재생 중인 클립을 멈추고 ${a === "next" ? "다음" : "이전"} 클립을 로드합니다 (일시정지 대기)`, ok: "로드", danger: true })) return;
+  cmd(a);
+});
 const stepVal = v => v.endsWith("s") ? Math.round(parseFloat(v) * fpsR()) : parseInt(v, 10);
 $$("[data-step]").forEach(b => b.onclick = () => cmd("step", { delta: stepVal(b.dataset.step) }));
 $("#btn-goin").onclick = () => loaded() && seekTo(loaded().in);
