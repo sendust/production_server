@@ -33,7 +33,7 @@ CasparCG 를 systemd 서비스로 쓰려면 한 번 `sudo ./deploy/install_caspa
 UI 는 부조정실 HD 모니터(1920×1080)에 맞춘 큰 버튼/글자 배치(uMP 스타일)다.
 재생 창과 미디어 브라우저는 오른쪽 위 버튼으로 테마(dark / white / gray / pink / brown)를 바꾼다. 재생 채널마다, 미디어 브라우저 따로 기억한다.
 
-주소창 없이 쓰기: 런처를 **앱 창**으로 띄운다. 런처가 여는 창(재생, 미디어 브라우저, 로그, 프리뷰)은 모두 팝업이라
+주소창 없이 쓰기: 런처를 **앱 창**으로 띄운다. 런처가 여는 창(재생, 미디어 브라우저, 프리뷰)은 모두 팝업이라
 런처가 앱 창이면 함께 주소창 없이 열린다. (웹 페이지 스스로는 주소창을 숨길 수 없다.)
 
 ```
@@ -47,11 +47,11 @@ chrome.exe --app=http://<서버>:8300/launcher.html          # Windows 바로가
 
 | 창 | 주소 |
 |---|---|
-| 런처 | `http://<서버>:8300/` (`launcher.html`) — 왼쪽 180px. sysinfo(CPU·NIC 60초 그래프는 백엔드가 기록해 둔 값으로 바로 그림, CasparCG Age 24시간 넘으면 재시작 권고, Caspar RAM = CasparCG 프로세스 메모리 추이(1분 간격, 프로세스 수명 동안 최대 48시간, `data/caspar_mem.json`)와 최근 6시간 기울기로 계산한 시간당 증가량), 로그 뷰어/미디어 브라우저 열기, 창 폭(자동 = 재생 창 수로 나눔 / 전체 / 1/2 ~ 1/6, 창 테두리 포함해 맞춤, 런처와 창 사이·창과 창 사이 5px 간격), 일괄 실행(남은 화면 폭을 나눠 오른쪽에 한 줄로), 모두 종료, 채널 버튼(상태 표시) |
+| 런처 | `http://<서버>:8300/` (`launcher.html`) — 왼쪽 180px. sysinfo(CPU·NIC 60초 그래프는 백엔드가 기록해 둔 값으로 바로 그림, CasparCG Age 24시간 넘으면 재시작 권고, Caspar RAM = CasparCG 프로세스 메모리 추이(1분 간격, 프로세스 수명 동안 최대 48시간, `data/caspar_mem.json`)와 최근 6시간 기울기로 계산한 시간당 증가량), 미디어 브라우저 열기, 창 폭(자동 = 재생 창 수로 나눔 / 전체 / 1/2 ~ 1/6, 창 테두리 포함해 맞춤, 런처와 창 사이·창과 창 사이 5px 간격), 일괄 실행(남은 화면 폭을 나눠 오른쪽에 한 줄로), 모두 종료, 채널 버튼(상태 표시) |
 | 재생 창 | `/player.html?ch=<channel_index>` — 클립 정보(큰 글자) 또는 Preview 체크 시 송출 채널 WebRTC 영상, 8ch 레벨미터(4×2 고정, 클립에 없는 채널은 회색), TC(클릭: MXF TC ↔ 경과)/DUR/REM(+ Playlist play 시 n/N 과 리스트 전체 남은 시간), IN/OUT, 트랜스포트, 접이식 확대 타임라인, 리스트(Columns ▾ 로 Name·Kind·In·Out·Duration·On-air·File size 표시 선택, 열 머리를 끌어 순서 변경, 오른쪽 끝을 끌어 폭 조절 — 채널별로 기억. 재생 중인 줄의 Duration 칸은 진행 막대. Rename = 선택한 줄의 표시 이름 변경, 파일은 그대로, 저장한 리스트에도 남음. 아래 PREV / NEXT = 리스트의 이전 / 다음 클립을 로드하고 일시정지 대기, 재생 중이면 확인 후) |
-| 미디어 브라우저 | `/browser.html` — 위: CasparCG media, 아래: 즐겨찾기 경로(트리+목록), "전송하기"로 media 현재 폴더에 복사, 전송현황. ⇪ 업로드 버튼 또는 PC 파일 끌어 놓기로 열린 폴더에 HTTP 업로드(두 판넬 모두), 폴더 경로 옆에 백엔드의 쓰기 권한 표시(✎ 쓰기 가능 / 🔒 읽기 전용). 판넬 높이·열 너비 조절. 제목줄 "+ PLAY n" = 선택한 media 클립을 그 채널 리스트에 추가, "↗" = 재생 창 열기. 파일 행을 mpv/VLC 로 끌어 놓거나 "URL" 로 주소를 복사하면 HTTP Range 로 스트리밍(탐색 가능) |
-| 환경설정 | `/settings.html` (런처의 "환경설정", 새 탭) — CasparCG 서비스(시작/정지/재시작/자동 시작 켜기·끄기), 채널 구성(casparcg.config 의 채널·DeckLink 감지, 플랜: 클린만 / 클린+OSD 쌍 / 직접 지정), CasparCG 출력 채널 편집(casparcg.config 의 채널 수·비디오 모드·DeckLink 번호, CasparCG 재시작 후 적용, 이전 파일은 `data/casparcg_config_backups/`), CasparCG 로그 보기(접이식, 파일 선택·줄 수·수준 필터·AMCP 메시지 숨기기·자동 갱신·복사), sendust_player.json 전체 항목. 저장하면 이전 파일은 `sendust_player.json.bak`, "저장 + 백엔드 재시작"으로 바로 적용 (재생은 계속) |
-| 로그 뷰어 | `/log.html` — 백엔드 전체 로그 (소스/레벨/문구 필터), 상단에 접속 클라이언트(IP 와 열린 창) |
+| 미디어 브라우저 | `/browser.html` (제목 "Media browser (playlist)") — 위: CasparCG media, 아래: 즐겨찾기 경로(트리+목록), 아래 판넬 머리의 "▲ 전송하기"로 media 현재 폴더에 복사, 전송현황. 두 판넬 하단 버튼은 같은 순서·기능(업로드 · + 폴더 · 이름변경 · 삭제 · URL, 쓰기 권한이 없는 폴더에서는 꺼짐). 쓰는 중인 파일은 깜빡이는 "● REC" 로 표시(inotify: 쓰기용으로 열려 기록되는 동안, 닫히면 해제 / 네트워크 공유처럼 inotify 로 볼 수 없는 곳은 최근 10초 안 수정), 표시되는 동안 3초마다 크기 갱신, 그 파일을 전송·삭제·이름변경·플레이리스트 추가할 때 확인을 받는다. ⇪ 업로드 버튼 또는 PC 파일 끌어 놓기로 열린 폴더에 HTTP 업로드(두 판넬 모두), 폴더 경로 옆에 백엔드의 쓰기 권한 표시(✎ 쓰기 가능 / 🔒 읽기 전용). 판넬 높이·열 너비 조절. 제목줄 "+ PLAY n" = 선택한 media 클립을 그 채널 리스트에 추가, "↗" = 재생 창 열기. 파일 행을 mpv/VLC 로 끌어 놓거나 "URL" 로 주소를 복사하면 HTTP Range 로 스트리밍(탐색 가능) |
+| 환경설정 | `/settings.html` (런처의 "환경설정", 새 탭) — CasparCG 서비스(시작/정지/재시작/자동 시작 켜기·끄기), 채널 구성(casparcg.config 의 채널·DeckLink 감지, 플랜: 클린만 / 클린+OSD 쌍 / 직접 지정), CasparCG 출력 채널 편집(casparcg.config 의 채널 수·비디오 모드·DeckLink 번호, CasparCG 재시작 후 적용, 이전 파일은 `data/casparcg_config_backups/`), casparcg.config 직접 편집(접이식 텍스트 편집기, 저장 전 XML 검사·오류 위치로 이동, 편집 중 파일이 바뀌면 저장 거부, 백업 동일), 제목줄 "로그 뷰어" 버튼(백엔드 로그 창), CasparCG 로그 보기(접이식, 파일 선택·줄 수·수준 필터·AMCP 메시지 숨기기·자동 갱신·복사), sendust_player.json 전체 항목. 저장하면 이전 파일은 `sendust_player.json.bak`, "저장 + 백엔드 재시작"으로 바로 적용 (재생은 계속) |
+| 로그 뷰어 | `/log.html` (환경설정 제목줄의 "로그 뷰어") — 백엔드 전체 로그 (소스/레벨/문구 필터), 상단에 접속 클라이언트(IP 와 열린 창) |
 | VGA 프리뷰 | 리스트에서 MXF 항목 선택 → Preview (V). SCENE 띠의 playhead 는 흰 막대(컷 위에 서면 노란색 + "▶ 컷 n"), 입력 칸·선택 상자를 쓴 뒤 다른 곳을 클릭하면 포커스가 풀려 1-9 · Ctrl+←/→ 단축키가 바로 동작 |
 | SDI 프리뷰 (단독) | `/sdi.html?ch=<idx>` |
 
@@ -145,6 +145,7 @@ gang UI 의 origin 을 넣는다.
 | GET | `/api/v1/fs/list` · POST `fs/mkdir|rename|copy|move|delete` · PUT `fs/upload` | 파일 브라우저 |
 | GET, HEAD | `/media/<path>`, `/raw/<media|host>/<path>` | 파일 원본 (HTTP Range 206, inline, 루트 밖 403) — 플레이리스트/브라우저의 "URL" |
 | GET / POST | `/api/v1/caspar/channels` | casparcg.config 출력 채널 읽기 / 저장 `{channels: [{video_mode, device}]}` (`<channels>` 부분만 바꿈) |
+| GET / POST | `/api/v1/caspar/config` | casparcg.config 전체 텍스트 읽기 `{path, text, mtime, writable}` / 저장 `{text, mtime}` (XML 검사, mtime 이 다르면 409) |
 | GET | `/api/v1/caspar/log?file=&lines=500&level=trace&hide_amcp=true` | CasparCG 로그 파일 끝부분 (폴더: `casparcg.log_dir`, 빈 값이면 casparcg.config 의 log-path) |
 | GET / POST | `/api/v1/settings` | 환경설정 읽기(비밀번호 제외, CasparCG 감지, 서비스 상태) / 저장 `{config, password}` (password null = 유지) |
 | POST | `/api/v1/backend/restart` | 백엔드 재시작 (run.sh restart) |
@@ -168,7 +169,7 @@ gang UI 의 origin 을 넣는다.
 | `backend/player.py`, `playlist.py` | 채널 제어, 플레이리스트 엔진(LOADBG AUTO 미리 로드, pause 라인, loop) |
 | `backend/osd.py`, `www/osd.html` | OSD 채널 (route + HTML 오버레이). TC·파일명 문자열은 백엔드가 계산해 SSE `/sse/osd?ch=<idx>` 로 보내고, 페이지는 표시만 한다 |
 | `backend/scenes.py`, `www/js/scenes.js` | 확대 타임라인 (scene change + audio peak) |
-| `backend/fsops.py`, `www/browser.html` | 미디어 브라우저 |
+| `backend/fsops.py`, `backend/growing.py`, `www/browser.html` | 미디어 브라우저, 쓰는 중인 파일 판정(inotify) |
 | `wasm/mxfdec.c`, `www/vgap/` | VGA 프리뷰용 libavcodec wasm 디코더와 MXF 플레이어 |
 | `backend/sdi_preview.py`, `www/sdi.html` | SDI 프리뷰 (WebRTC) |
 | `backend/ext.py`, `backend/auth.py` | 외부 제어, 인증 |
