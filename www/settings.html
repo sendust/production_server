@@ -242,7 +242,7 @@
   <section class="card"><h2>인증</h2><div class="body">
     <div class="grid" id="g-auth"></div>
     <p class="note">비밀번호 칸을 비워 두면 지금 비밀번호를 유지합니다. localhost(CasparCG OSD 페이지)는 인증 예외입니다.</p></div></section>
-  <section class="card"><h2>CasparCG 연결</h2><div class="body grid" id="g-caspar"></div></section>
+  <section class="card"><h2>CasparCG 연결</h2><div class="body"><div class="grid" id="g-caspar"></div><div id="mp-warn"></div></div></section>
   <section class="card"><h2>미디어 · 플레이리스트</h2><div class="body grid" id="g-media"></div></section>
   <section class="card"><h2>OSD 화면</h2><div class="body grid" id="g-osd"></div></section>
   <section class="card"><h2>SDI 프리뷰 (WebRTC)</h2><div class="body grid" id="g-sdi"></div></section>
@@ -271,6 +271,7 @@
 
 <div class="savebar">
   <span class="msg" id="save-msg">변경 없음</span>
+  <button class="ubtn" id="b-restart" title="저장된 설정(sendust_player.json)으로 백엔드를 다시 시작 (재생은 계속됩니다)">백엔드 재시작</button>
   <button class="ubtn" id="b-reload" title="저장하지 않은 변경을 버리고 다시 읽기">되돌리기</button>
   <button class="ubtn primary" id="b-save">저장</button>
   <button class="ubtn primary" id="b-save-restart" title="저장한 뒤 백엔드를 재시작해 바로 적용 (재생은 계속됩니다)">저장 + 백엔드 재시작</button>

@@ -281,6 +281,7 @@ pollSerial();
 // ---- dirty / save --------------------------------------------------------------------------
 function isDirty() { return JSON.stringify(cfg) !== JSON.stringify(base) || !!$('[data-k="__password"]')?.value; }
 function markDirty() {
+  renderMediaPathWarn();
   const d = isDirty();
   $("#save-msg").textContent = d ? "저장하지 않은 변경이 있습니다" : "변경 없음";
   $("#save-msg").classList.toggle("dirty", d);
@@ -298,7 +299,14 @@ async function save(restart) {
     $("#save-msg").textContent = "저장됨 — 백엔드를 재시작하면 적용됩니다";
     return load();
   }
-  const port = getK(cfg, "http.port");
+  return restartBackend(getK(cfg, "http.port"));
+}
+
+// The backend restarts itself with what sendust_player.json holds; CasparCG keeps playing.
+// It may come back on another port (http.port), so wait for it there and reload this page from it.
+let leaving = false;   // restarting: reload without the "unsaved changes" prompt
+async function restartBackend(port) {
+  leaving = true;
   await api("backend/restart", {}).catch(() => {});
   $("#save-msg").textContent = "백엔드 재시작 중…";
   const url = `${location.protocol}//${location.hostname}:${port}`;
@@ -312,6 +320,29 @@ async function save(restart) {
     await new Promise(r => setTimeout(r, 1000));
   }
   $("#save-msg").textContent = `백엔드가 ${url} 에서 응답하지 않습니다 (logs/backend.log 확인)`;
+}
+
+// ---- media path: sendust_player.json vs casparcg.config vs the running backend -------------
+let runningMedia = "";
+const normPath = p => (p || "").trim().replace(/\/+$/, "");
+function renderMediaPathWarn() {
+  const box = $("#mp-warn");
+  if (!box || !cfg) return;
+  const set = normPath(cfg.casparcg?.media_path), cc = normPath(detect?.media_path), run = normPath(runningMedia);
+  if (cc && cc.startsWith("/") && cc !== set) {
+    box.innerHTML = `<div class="warn-box">casparcg.config 의 media-path 는 <code>${esc(cc)}</code>, 여기 media 경로는
+      <code>${esc(set)}</code> 입니다. 둘이 같아야 CasparCG 가 클립을 찾습니다.
+      <button class="ubtn" id="mp-sync">casparcg.config 값으로 맞추기</button></div>`;
+    $("#mp-sync").onclick = () => {
+      setK(cfg, "casparcg.media_path", cc);
+      writeInput($('[data-k="casparcg.media_path"]'), cc);
+      markDirty();
+      toast("media 경로를 바꿨습니다 — 저장 + 백엔드 재시작으로 적용", 3000);
+    };
+  } else if (run && set && run !== set && normPath(base?.casparcg?.media_path) === set) {
+    box.innerHTML = `<div class="warn-box">저장된 media 경로는 <code>${esc(set)}</code> 인데, 실행 중인 백엔드는 아직
+      <code>${esc(run)}</code> 을 씁니다 — <b>백엔드 재시작</b>으로 적용하세요.</div>`;
+  } else box.innerHTML = "";
 }
 
 // ---- CasparCG service ------------------------------------------------------------------------
@@ -482,7 +513,7 @@ async function ccoSave(restart) {
 $("#cco-save").onclick = () => ccoSave(false);
 $("#cco-save-restart").onclick = () => ccoSave(true);
 ccoLoad().catch(e => toast(`casparcg.config 읽기 실패: ${e.message}`, 6000));
-addEventListener("beforeunload", e => { if (cco && ccoDirty()) e.preventDefault(); });
+addEventListener("beforeunload", e => { if (!leaving && cco && ccoDirty()) e.preventDefault(); });
 
 // ---- casparcg.config as text ----------------------------------------------------------------
 {
@@ -515,6 +546,8 @@ addEventListener("beforeunload", e => { if (cco && ccoDirty()) e.preventDefault(
       model = await api("caspar/config", { text: ta.value, mtime: model.mtime });
       ta.value = model.text;
       msg(model.backup ? `<span class="warn">저장됨 — CasparCG 재시작 후 적용</span>` : "변경 없음");
+      const mp = new DOMParser().parseFromString(model.text, "application/xml").querySelector("configuration > paths > media-path");
+      if (detect && mp) { detect.media_path = mp.textContent.trim(); renderMediaPathWarn(); }
       mark();
       ccoLoad().catch(() => {});   // the output-channel editor above shows the same file
     } catch (e) {
@@ -550,7 +583,7 @@ addEventListener("beforeunload", e => { if (cco && ccoDirty()) e.preventDefault(
   card.open = lstore.get(key, "0") === "1";
   card.ontoggle = () => { lstore.set(key, card.open ? "1" : "0"); openNow(); };
   openNow();
-  addEventListener("beforeunload", e => { if (dirty()) e.preventDefault(); });
+  addEventListener("beforeunload", e => { if (!leaving && dirty()) e.preventDefault(); });
 }
 
 // ---- backend log viewer window (moved here from the launcher) ------------------------------
@@ -585,6 +618,7 @@ async function load() {
   document.title = `${r.info.title} [Settings] {${r.info.stamp}}`;
   $("#host").textContent = r.info.host;
   $("#ver").textContent = `backend ${r.info.stamp}${r.info.commit ? ` · ${r.info.commit}` : ""}`;
+  runningMedia = r.info.media_path;
   renderForm(); renderDetect(); renderChannels(); renderSerial(); renderService(r.service); markDirty();
   if (!r.running) $("#save-msg").textContent = "파일의 채널 구성이 실행 중인 백엔드와 다릅니다 — 백엔드 재시작 필요";
 }
@@ -600,6 +634,13 @@ $("#ch-add").onclick = () => {
 $("#b-save").onclick = () => save(false);
 $("#b-save-restart").onclick = () => save(true);
 $("#b-reload").onclick = () => load();
-addEventListener("beforeunload", e => { if (cfg && isDirty()) e.preventDefault(); });
+$("#b-restart").onclick = async () => {
+  const d = isDirty();
+  if (!await ask({ title: "백엔드 재시작", ok: "재시작", danger: d,
+    message: (d ? "저장하지 않은 변경은 버려집니다. " : "") + "저장된 설정으로 백엔드를 다시 시작합니다. CasparCG 송출은 계속됩니다." })) return;
+  $("#save-msg").textContent = "백엔드 재시작 중…";
+  restartBackend(getK(base, "http.port"));
+};
+addEventListener("beforeunload", e => { if (!leaving && cfg && isDirty()) e.preventDefault(); });
 load().catch(e => toast(`설정 읽기 실패: ${e.message}`, 8000));
 setInterval(pollService, 3000);
