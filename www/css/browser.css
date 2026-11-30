@@ -72,3 +72,9 @@
 .xfers table { table-layout: fixed; width: 100%; }
 .xfers th:nth-child(1) { width: 34%; } .xfers th:nth-child(2) { width: 80px; } .xfers th:nth-child(3) { width: 26%; }
 .xfers th:nth-child(4) { width: 190px; } .xfers th:nth-child(5) { width: 90px; } .xfers th:nth-child(6) { width: 90px; } .xfers th:nth-child(7) { width: 64px; }
+.pane-head .ubtn.xfer { height: 30px; font-size: 14px; padding: 0 12px; }
+/* file still being written (inotify / recent mtime) */
+.fl tr.writing td { color: var(--warn); }
+.fl tr.writing td.name { font-style: italic; }
+.fl .wmark { color: var(--bad); font-weight: 800; font-size: 12px; font-style: normal; animation: wblink 1.2s steps(2, start) infinite; }
+@keyframes wblink { to { visibility: hidden; } }

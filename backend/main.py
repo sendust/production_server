@@ -30,6 +30,7 @@ from .config import ROOT
 from .common_tc import frames_to_tc, tc_to_frames
 from .engine import Engine
 from .fsops import Conflict, FsError, Jobs, Roots
+from .growing import Growing
 from .media import Media
 from .osd import Osd
 from . import scenes as scenes_mod
@@ -123,6 +124,8 @@ class App:
         self.media = Media(c["media_path"])
         self.roots = Roots(c["media_path"], self.cfg["browser"]["lower_root"])
         self.jobs = Jobs(self.roots, self.hub.broadcast)
+        self.growing = Growing(self._growing_changed)
+        self.roots.growing = self.growing
         self.players = [Player(ch, c["video_layer"], self.amcp, self.engine, self.media, self.hub.broadcast,
                                self.cfg["shared_playlist_path"], self.cfg["playlist"]["image_sec"],
                                self.cfg["playlist"]["preload_sec"])
@@ -156,8 +159,16 @@ class App:
             "image_sec": self.cfg["playlist"]["image_sec"],
         }
 
+    def _growing_changed(self, d):
+        """A file in folder d started / stopped being written: browsers showing d re-list it."""
+        for root, base in self.roots.roots.items():
+            if d == base or base in d.parents:
+                rel = "" if d == base else self.roots.rel(root, d)
+                asyncio.ensure_future(self.hub.broadcast({"type": "fs", "root": root, "dir": rel, "grow": True}))
+
     async def start(self):
         self.loghub.loop = asyncio.get_running_loop()
+        self.growing.start()
         self.sysinfo.start()
         self.osc_transport = await osc.listen(self.cfg["casparcg"]["osc_port"], self.engine.on_osc)
         self.amcp.start()
@@ -251,6 +262,7 @@ class App:
         await self.amcp.stop()
         self.ext.stop()
         self.sysinfo.stop()
+        self.growing.stop()
         self.cmem.save()
         if self.osc_transport:
             self.osc_transport.close()
@@ -856,6 +868,36 @@ async def caspar_channels_save(b: CasparChannels, request: Request):
     log.warning("casparcg.config output channels changed by %s: %s (applies after a CasparCG restart)",
                 client_ip(request), ", ".join(f"{c.get('video_mode')}/DL{c.get('device')}" for c in b.channels))
     return {**r, **settings_mod.caspar_channels_model(path, app_state.caspar_pid())}
+
+
+@api.get("/api/v1/caspar/config")
+async def caspar_config_get():
+    """Whole casparcg.config as text (settings page: direct editor)."""
+    try:
+        return settings_mod.caspar_config_raw(app_state.cfg["casparcg"]["config_path"])
+    except OSError as e:
+        raise HTTPException(404, f"{app_state.cfg['casparcg']['config_path']}: {e.strerror or e}")
+
+
+class CasparConfigText(BaseModel):
+    text: str
+    mtime: int | None = None   # st_mtime_ns the editor loaded; None = overwrite whatever is there
+
+
+@api.post("/api/v1/caspar/config")
+async def caspar_config_save(b: CasparConfigText, request: Request):
+    path = app_state.cfg["casparcg"]["config_path"]
+    try:
+        r = settings_mod.write_caspar_config_raw(path, b.text, b.mtime)
+    except PermissionError:
+        raise HTTPException(403, f"{path} 에 쓸 권한이 없습니다")
+    except FileExistsError as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if r["backup"]:
+        log.warning("casparcg.config edited as text by %s (applies after a CasparCG restart)", client_ip(request))
+    return r
 
 
 @api.get("/api/v1/caspar/log")

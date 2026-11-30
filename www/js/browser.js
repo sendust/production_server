@@ -4,7 +4,15 @@ import { $, $$, api, connectWs, durTc, fmtBytes, esc, ask, toast, DND_MEDIA, add
 import { initTheme } from "./theme.js";
 
 const S = { info: null, favorites: [], jobs: new Map(), session: {}, active: null };
-const probeCache = new Map();   // media rel path -> probe | "pending" | "error"
+const probeCache = new Map();   // pkey(item) -> probe | "pending" | "error"
+const pkey = it => `${it.path}|${it.mtime}|${it.size}`;   // a file that changes is probed again
+const writingOf = list => list.filter(x => !x.dir && x.writing);
+// confirm an operation on files that are still being written (recording / copy from elsewhere)
+const okWriting = async (list, what) => {
+  const w = writingOf(list);
+  return !w.length || ask({ title: `쓰는 중인 파일 (${w.length})`, message: `아직 기록 중인 파일이 있습니다. 그래도 ${what}할까요?`,
+    list: w.map(x => x.name), ok: what, danger: true });
+};
 let dragSource = null;
 
 const extOf = n => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(i + 1).toLowerCase() : ""; };
@@ -88,7 +96,8 @@ class Pane {
       const raw = e.dataTransfer.getData(DND_MEDIA);
       if (this.root !== "media" || !raw || !dragSource || dragSource === this) return;
       e.preventDefault();
-      transfer(dragSource, JSON.parse(raw).paths);
+      const src = dragSource, paths = JSON.parse(raw).paths;
+      okWriting(src.items.filter(x => paths.includes(x.path)), "전송").then(ok => ok && transfer(src, paths));
     });
   }
 
@@ -151,11 +160,7 @@ class Pane {
       const changed = dir !== this.dir;
       this.dir = dir;
       this.items = r.items;
-      this.writable = r.writable;
-      const wb = $(".wbadge", this.el);
-      wb.textContent = r.writable ? "✎ 쓰기 가능" : "🔒 읽기 전용";
-      wb.className = `wbadge ${r.writable ? "rw" : "ro"}`;
-      $(".pane-tools [data-op=upload]", this.el).disabled = !r.writable;
+      this.setWritable(r.writable);
       const n = this.nodes.get(dir);
       if (n) n.kids = r.items.filter(i => i.dir).map(i => i.path).sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
       if (!keepSel || changed) { this.sel.clear(); this.cursor = 0; this.anchor = 0; }
@@ -168,11 +173,34 @@ class Pane {
       if (dir !== this.top) this.open(this.top);
     }
   }
+  setWritable(w) {
+    this.writable = w;
+    const wb = $(".wbadge", this.el);
+    wb.textContent = w ? "✎ 쓰기 가능" : "🔒 읽기 전용";
+    wb.className = `wbadge ${w ? "rw" : "ro"}`;
+    for (const op of ["upload", "mkdir", "rename", "delete"]) $(`.pane-tools [data-op=${op}]`, this.el).disabled = !w;
+  }
+  // light re-list (no tree / session work): a file in this folder started or stopped being written,
+  // and every 3 s while one is shown as being written (its size grows; the mark clears when it is done)
+  async refresh() {
+    clearTimeout(this.growT);
+    try {
+      const dir = this.dir, r = await api(`fs/list?root=${this.root}&dir=${encodeURIComponent(dir)}`);
+      if (dir !== this.dir) return;
+      this.items = r.items;
+      this.setWritable(r.writable);
+      this.render();
+    } catch { /* folder gone: the next full open() reports it */ }
+  }
+  armGrow() {
+    clearTimeout(this.growT);
+    if (writingOf(this.items).length) this.growT = setTimeout(() => this.refresh(), 3000);
+  }
   parent() { return this.dir === this.top ? this.top : this.dir.split("/").slice(0, -1).join("/"); }
 
   render() {
     const key = this.sort, dir = this.desc ? -1 : 1;
-    const val = it => key === "dur" ? (probeCache.get(it.path)?.duration ?? -1) : key === "ext" ? extOf(it.name) : it[key];
+    const val = it => key === "dur" ? (probeCache.get(pkey(it))?.duration ?? -1) : key === "ext" ? extOf(it.name) : it[key];
     const v = this.items.filter(it => !this.filter || it.name.toLowerCase().includes(this.filter));
     v.sort((a, b) => (b.dir - a.dir) || (key === "name"
       ? a.name.localeCompare(b.name, "ko", { numeric: true }) * dir
@@ -190,16 +218,20 @@ class Pane {
     $$(".crumbs a", this.el).forEach(a => a.onclick = () => this.open(a.dataset.d));
     this.paint();
     if (this.root === "media") probeVisible(this);
+    this.armGrow();
   }
 
   paint() {
     this.tbody.innerHTML = this.view.map((it, i) => {
-      const cls = [it.dir ? "dir" : `k-${it.kind || ""}`, this.sel.has(it.path) && !it.up ? "sel" : "", i === this.cursor ? "cursor" : ""].join(" ");
-      const pr = probeCache.get(it.path);
-      const dur = this.root !== "media" || it.dir || !it.kind || it.kind === "image" ? "" :
+      const cls = [it.dir ? "dir" : `k-${it.kind || ""}`, this.sel.has(it.path) && !it.up ? "sel" : "", i === this.cursor ? "cursor" : "",
+        it.writing ? "writing" : ""].join(" ");
+      const pr = probeCache.get(pkey(it));
+      const dur = this.root !== "media" || it.dir || !it.kind || it.kind === "image" ? "" : it.writing ? "쓰는 중" :
         pr && typeof pr === "object" ? durTc(pr.frames, pr) : pr === "error" ? "?" : "…";
+      const wt = it.writing === "open" ? "쓰는 중 — 파일이 쓰기용으로 열려 있고 기록되고 있습니다 (inotify)"
+        : it.writing ? `쓰는 중일 수 있음 — 최근 ${10}초 안에 수정됨 (네트워크 공유 등 inotify 로 볼 수 없는 경우)` : "";
       return `<tr class="${cls}" data-i="${i}" draggable="${!it.up}">
-        <td class="name" title="${esc(it.name)}">${it.dir ? "▰ " : ""}${esc(it.dir ? it.name : it.name.replace(/\.[^.]+$/, ""))}</td>
+        <td class="name" title="${esc(wt ? `${it.name}\n${wt}` : it.name)}">${it.dir ? "▰ " : ""}${it.writing ? '<span class="wmark">● REC</span> ' : ""}${esc(it.dir ? it.name : it.name.replace(/\.[^.]+$/, ""))}</td>
         <td class="ext">${it.dir ? "" : esc(extOf(it.name))}</td>
         <td class="r dur">${dur}</td>
         <td class="r num">${it.dir ? "" : fmtBytes(it.size)}</td>
@@ -267,7 +299,7 @@ class Pane {
     try {
       if (op === "upload") { $(".upfile", this.el).click(); }
       else if (op === "refresh") { this.nodes.forEach(n => { n.kids = null; }); await this.open(this.dir, true); }
-      else if (op === "transfer") { if (this !== media && sel.length) transfer(this, sel.map(x => x.path)); }
+      else if (op === "transfer") { if (this !== media && sel.length && await okWriting(sel, "전송")) transfer(this, sel.map(x => x.path)); }
       else if (op === "url") {
         const urls = sel.filter(x => !x.dir).map(x => rawUrl(this.root, x.path));
         if (!urls.length) toast("파일을 먼저 선택하세요");
@@ -275,16 +307,17 @@ class Pane {
       }
       else if (op === "favadd") toggleFav(this.dir, true);
       else if (op === "favdel") removeFav();
-      else if (this.root !== "media") return;   // file operations only in the CasparCG media pane
+      else if (this.writable === false && ["mkdir", "rename", "delete"].includes(op)) toast(`${this.absLabel(this.dir)} 에 쓸 권한이 없습니다 (읽기 전용)`);
       else if (op === "mkdir") {
         const name = await ask({ title: "새 폴더", message: this.absLabel(this.dir), input: "", ok: "만들기" });
         if (name) { await api("fs/mkdir", { root: this.root, dir: this.dir, name }); this.nodes.forEach(n => { n.kids = null; }); this.open(this.dir, true); }
       } else if (op === "rename") {
         if (sel.length !== 1) return toast("이름을 바꿀 항목 하나를 선택하세요");
+        if (!await okWriting(sel, "이름 변경")) return;
         const name = await ask({ title: "이름 변경", message: sel[0].name, input: sel[0].name, ok: "변경" });
         if (name && name !== sel[0].name) { await api("fs/rename", { root: this.root, dir: this.dir, path: sel[0].path, name }); this.open(this.dir, true); }
       } else if (op === "delete") {
-        if (!sel.length) return;
+        if (!sel.length || !await okWriting(sel, "삭제")) return;
         const ok = await ask({ title: `삭제 (${sel.length})`, message: `${this.absLabel(this.dir)} 에서 영구 삭제합니다. 폴더는 내용까지 삭제됩니다.`,
           list: sel.map(x => x.name + (x.dir ? "/" : "")), ok: "삭제", danger: true });
         if (ok) await api("fs/delete", { root: this.root, paths: sel.map(x => x.path) });
@@ -404,15 +437,15 @@ $("#x-clear").onclick = () => { for (const [k, j] of S.jobs) if (j.status !== "r
 const probeQ = []; let probing = 0;
 function probeVisible(p) {
   for (const it of p.view) {
-    if (it.dir || !it.kind || it.kind === "image" || probeCache.has(it.path)) continue;
-    probeCache.set(it.path, "pending"); probeQ.push(it.path);
+    if (it.dir || !it.kind || it.kind === "image" || it.writing || probeCache.has(pkey(it))) continue;
+    probeCache.set(pkey(it), "pending"); probeQ.push([pkey(it), it.path]);
   }
   pump();
 }
 function pump() {
   while (probing < 2 && probeQ.length) {   // keep browser connections (6 per server, all windows) free
-    const path = probeQ.shift(); probing++;
-    api(`media/probe?file=${encodeURIComponent(path)}`).then(r => probeCache.set(path, r)).catch(() => probeCache.set(path, "error"))
+    const [k, path] = probeQ.shift(); probing++;
+    api(`media/probe?file=${encodeURIComponent(path)}`).then(r => probeCache.set(k, r)).catch(() => probeCache.set(k, "error"))
       .finally(() => { probing--; clearTimeout(pump.t); pump.t = setTimeout(() => media.paint(), 150); pump(); });
   }
 }
@@ -432,6 +465,7 @@ const selectedClips = () => media.selected().filter(x => !x.dir && x.kind).map(x
 async function addTo(ch) {
   const fs = selectedClips(), name = S.info.channels.find(c => c.channel_index === ch)?.name ?? `CH ${ch}`;
   if (!fs.length) return toast("CasparCG MEDIA 판넬에서 클립을 먼저 선택하세요");
+  if (!await okWriting(media.selected(), "추가")) return;
   try { await api(`ch/${ch}/playlist/add`, { files: fs }); toast(`${fs.length} clip(s) → ${name}`, 1500); }
   catch (e) { toast(e.message); }
 }
@@ -451,7 +485,7 @@ let started = false;
 connectWs(async m => {
   if (m.type === "hello") {
     S.info = m.info;
-    document.title = `${m.info.title} [Media Browser] {${m.info.stamp}}`;
+    document.title = `${m.info.title} [Media browser (playlist)] {${m.info.stamp}}`;
     S.favorites = m.favorites || [];
     for (const j of m.jobs || []) S.jobs.set(j.id, j);
     renderJobs(); renderPlayers();
@@ -476,7 +510,7 @@ connectWs(async m => {
     S.jobs.set(m.job.id, { ...prev, ...m.job }); renderJobs();
     if (m.refresh) panes.forEach(p => p.open(p.dir, true));
   }
-  if (m.type === "fs") panes.forEach(p => { if (p.root === m.root && p.dir === m.dir) p.open(p.dir, true); });
+  if (m.type === "fs") panes.forEach(p => { if (p.root === m.root && p.dir === m.dir) m.grow ? p.refresh() : p.open(p.dir, true); });
 }, on => dot("#d-ws", on));
 
 

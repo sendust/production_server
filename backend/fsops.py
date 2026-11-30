@@ -30,6 +30,7 @@ class Conflict(FsError):
 class Roots:
     def __init__(self, media: str, host: str):
         self.roots = {"media": Path(media).resolve(), "host": Path(host).resolve()}
+        self.growing = None   # growing.Growing: marks files being written ("writing": "open" | "mtime")
 
     def base(self, root: str) -> Path:
         if root not in self.roots:
@@ -51,6 +52,9 @@ class Roots:
         if not base.is_dir():
             raise FsError(f"not a directory: {rel}")
         out = []
+        g = self.growing
+        if g:
+            g.watch(base)   # before the scan: a write after this point raises an event
         with os.scandir(base) as it:
             for e in it:
                 if e.name.startswith("."):
@@ -62,7 +66,8 @@ class Roots:
                     continue
                 out.append({"name": e.name, "dir": isdir, "kind": None if isdir else kind_of(e.name),
                             "size": 0 if isdir else st.st_size, "mtime": int(st.st_mtime),
-                            "path": self.rel(root, Path(e.path))})
+                            "path": self.rel(root, Path(e.path)),
+                            "writing": None if isdir or not g else g.state(Path(e.path), st.st_mtime)})
         return out
 
     def mkdir(self, root: str, rel_dir: str, name: str) -> str:
