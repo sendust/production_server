@@ -215,11 +215,12 @@ def caspar_config_raw(path: str) -> dict:
     p = Path(path)
     st = p.stat()
     text = p.read_text(encoding="utf-8", errors="replace")
-    return {"path": path, "text": text, "mtime": st.st_mtime_ns, "size": st.st_size, "writable": os.access(path, os.W_OK),
+    return {"path": path, "text": text, "mtime": str(st.st_mtime_ns),   # string: 19 digits do not fit a JS number
+            "size": st.st_size, "writable": os.access(path, os.W_OK),
             "chown_cmd": f"sudo chown {pwd.getpwuid(os.getuid()).pw_name} {path}"}
 
 
-def write_caspar_config_raw(path: str, text: str, base_mtime: int | None) -> dict:
+def write_caspar_config_raw(path: str, text: str, base_mtime: int | str | None) -> dict:
     """Replace casparcg.config with text after checking that it is well-formed XML with a <configuration>
     root and <channels>, and that nobody changed the file since the editor loaded it (base_mtime).
     The previous file goes to data/casparcg_config_backups; the file is written in place (root's folder)."""
@@ -237,7 +238,7 @@ def write_caspar_config_raw(path: str, text: str, base_mtime: int | None) -> dic
     if not os.access(path, os.W_OK):
         raise PermissionError(path)
     p = Path(path)
-    if base_mtime is not None and p.stat().st_mtime_ns != base_mtime:
+    if base_mtime not in (None, "") and str(p.stat().st_mtime_ns) != str(base_mtime):
         raise FileExistsError("편집하는 동안 casparcg.config 가 바뀌었습니다 (다른 창 / 출력 채널 편집). 다시 읽은 뒤 고치세요")
     old = p.read_text(encoding="utf-8", errors="replace")
     if old == text:

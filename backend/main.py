@@ -893,7 +893,7 @@ async def caspar_config_get():
 
 class CasparConfigText(BaseModel):
     text: str
-    mtime: int | None = None   # st_mtime_ns the editor loaded; None = overwrite whatever is there
+    mtime: str | int | None = None   # st_mtime_ns the editor loaded, as a string (too long for a JS number); None = overwrite
 
 
 @api.post("/api/v1/caspar/config")
