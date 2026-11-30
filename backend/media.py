@@ -7,6 +7,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .config import ROOT
+from .imgfit import ImgFit
 
 VIDEO_EXT = {".mxf", ".mov", ".mp4", ".m4v", ".mkv", ".ts", ".m2ts", ".mts", ".avi", ".mpg", ".mpeg", ".webm", ".wmv", ".flv", ".dv", ".gxf"}
 AUDIO_EXT = {".wav", ".mp2", ".m2a", ".ac3", ".mp3", ".aac", ".m4a", ".flac", ".ogg", ".opus", ".aif", ".aiff", ".wma"}
@@ -31,6 +32,8 @@ def kind_of(name: str) -> str | None:
 class Media:
     def __init__(self, media_path: str):
         self.root = Path(media_path).resolve()
+        self.imgfit = ImgFit(self.root)   # still images rendered to the channel frame (fit / centred)
+        self.imgfit.cleanup()
         self._cache: dict[str, dict] = {}
         self._inflight: dict[str, asyncio.Future] = {}
         try:

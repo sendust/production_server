@@ -16,6 +16,7 @@ OSC: background was seen loaded, is now empty, and the foreground path is the pr
 """
 import asyncio
 import logging
+import subprocess
 import time
 from collections import deque
 
@@ -186,7 +187,7 @@ class Player:
             pre["bg_seen"] = True
             return
         path = fg.get("path")
-        if pre.get("bg_seen") and isinstance(path, str) and path.endswith(pre["file"]):
+        if pre.get("bg_seen") and isinstance(path, str) and path.endswith(pre["loaded"].get("cfile") or pre["file"]):
             self.loaded = pre["loaded"]
             self._img_run(True, reset=True)
             self.preloaded = None
@@ -241,7 +242,7 @@ class Player:
             self.loaded = None
             self.preloaded = None
             return
-        if self.loaded and isinstance(path, str) and not path.endswith(self.loaded["file"]):
+        if self.loaded and isinstance(path, str) and not path.endswith(self.loaded.get("cfile") or self.loaded["file"]):
             self.loaded = None  # different clip was loaded externally -> adopt it below
             self.preloaded = None
         if self.loaded or not path or not isinstance(path, str):
@@ -278,22 +279,31 @@ class Player:
     async def _make_loaded(self, file: str, fin: int | None, fout: int | None, item_id: str | None = None) -> dict:
         info = await self.media.probe(file)
         fps = info["fps"][0] / info["fps"][1]
+        cfile = None
         if info["kind"] == "image":
             n = int(round(self.pl.image_sec * fps))
             fin, fout = 0, int(fout) if fout else n
+            ch = self.engine.channels.get(self.clean) or {}
+            try:   # frame-sized copy: larger pictures fitted, smaller ones centred at their own size
+                cfile = await self.media.imgfit.fitted(file, ch.get("format") or "")
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
+                self.logmsg(f"image fit failed, played as is: {e}", "warning")
         else:
             n = info["frames"]
             fin = max(0, min(int(fin or 0), max(0, n - 1))) if n else 0
             fout = int(fout) if fout else n
             if n:
                 fout = max(fin + 1, min(fout, n))
-        return {"file": file, "name": file.rsplit("/", 1)[-1], "info": info, "in": fin, "out": fout, "item_id": item_id}
+        ld = {"file": file, "name": file.rsplit("/", 1)[-1], "info": info, "in": fin, "out": fout, "item_id": item_id}
+        if cfile:
+            ld["cfile"] = cfile   # what CasparCG plays (media-relative)
+        return ld
 
     async def _loaded_from_item(self, it: dict) -> dict:
         return await self._make_loaded(it["file"], it["in"], it["out"], it["id"])
 
     def _clip_args(self, ld: dict, loop: bool = False) -> str:
-        name = quote(self.media.caspar_name(ld["file"]))
+        name = quote(self.media.caspar_name(ld.get("cfile") or ld["file"]))
         if ld["info"]["kind"] == "image":
             return f"{name} LENGTH {self._ch(ld['out'] - ld['in'], ld)}"
         if not ld["info"]["frames"]:
