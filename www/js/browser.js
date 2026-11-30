@@ -58,8 +58,18 @@ class Pane {
       if (this.sort === k) this.desc = !this.desc; else { this.sort = k; this.desc = false; }
       this.render(); saveSession();
     });
-    this.tbody.addEventListener("click", e => { const tr = e.target.closest("tr"); if (tr) this.clickRow(Number(tr.dataset.i), e); });
-    this.tbody.addEventListener("dblclick", e => { const tr = e.target.closest("tr"); if (tr) this.activate(Number(tr.dataset.i)); });
+    // double click is detected here: the first click repaints the rows (new <tr> elements), and the
+    // browser does not fire "dblclick" when the two clicks land on different elements
+    this.tbody.addEventListener("click", e => {
+      const tr = e.target.closest("tr"); if (!tr) return;
+      const i = Number(tr.dataset.i), now = performance.now(), last = this._lastClick;
+      this._lastClick = { i, t: now };
+      if (last && last.i === i && now - last.t < 450 && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        this._lastClick = null;
+        return this.activate(i);
+      }
+      this.clickRow(i, e);
+    });
     this.list.addEventListener("keydown", e => this.key(e));
     this.tree.addEventListener("click", e => {
       const n = e.target.closest(".tnode"); if (!n) return;
