@@ -341,6 +341,81 @@ $("#cco-save-restart").onclick = () => ccoSave(true);
 ccoLoad().catch(e => toast(`casparcg.config 읽기 실패: ${e.message}`, 6000));
 addEventListener("beforeunload", e => { if (cco && ccoDirty()) e.preventDefault(); });
 
+// ---- casparcg.config as text ----------------------------------------------------------------
+{
+  const card = $("#ccx-card"), ta = $("#ccx-text"), key = card.dataset.store;
+  let model = null, loaded = false;
+  const dirty = () => !!model && ta.value !== model.text;
+  const msg = (h) => { $("#ccx-msg").innerHTML = h; };
+  const mark = () => {
+    const d = dirty();
+    ta.classList.toggle("dirty", d);
+    $("#ccx-save").disabled = $("#ccx-save-restart").disabled = !d || !model?.writable;
+    if (d) msg(`<span class="warn">저장하지 않은 변경</span>`); else if ($("#ccx-msg").textContent === "저장하지 않은 변경") msg("");
+  };
+  const pos = () => {
+    const before = ta.value.slice(0, ta.selectionStart).split("\n");
+    $("#ccx-pos").textContent = `${before.length}행 ${before[before.length - 1].length + 1}열`;
+  };
+  async function load() {
+    model = await api("caspar/config");
+    ta.value = model.text; ta.readOnly = !model.writable; loaded = true;
+    $("#ccx-path").textContent = `${model.path} · ${fmtBytes(model.size)}`;
+    $("#ccx-hint").innerHTML = model.writable ? "" :
+      `<div class="warn-box">백엔드가 이 파일에 쓸 권한이 없어 읽기 전용입니다. 서버에서 한 번 실행하세요:<code class="cmd">${esc(model.chown_cmd)}</code></div>`;
+    msg(""); mark(); pos();
+  }
+  async function save(restart) {
+    if (!dirty()) return;
+    if (restart && !await ask({ title: "저장 + CasparCG 재시작", message: "casparcg.config 를 저장하고 CasparCG 를 재시작합니다. 모든 송출이 멈춥니다.", ok: "재시작", danger: true })) return;
+    try {
+      model = await api("caspar/config", { text: ta.value, mtime: model.mtime });
+      ta.value = model.text;
+      msg(model.backup ? `<span class="warn">저장됨 — CasparCG 재시작 후 적용</span>` : "변경 없음");
+      mark();
+      ccoLoad().catch(() => {});   // the output-channel editor above shows the same file
+    } catch (e) {
+      const line = /(\d+)행 (\d+)열/.exec(e.message);
+      if (line) {   // jump to the XML error
+        const lines = ta.value.split("\n"), n = Number(line[1]) - 1;
+        const at = lines.slice(0, n).reduce((a, l) => a + l.length + 1, 0) + Number(line[2]) - 1;
+        ta.focus(); ta.setSelectionRange(at, at + 1); pos();
+        ta.scrollTop = Math.max(0, n * (ta.scrollHeight / lines.length) - ta.clientHeight / 2);
+      }
+      return msg(`<span class="bad">저장 실패: ${esc(e.message)}</span>`);
+    }
+    if (!restart) return;
+    msg("CasparCG 재시작 중…");
+    try { renderService(await api("caspar/service/restart", {}, { timeout: 90000 })); msg(`<span class="ok">재시작 완료</span>`); }
+    catch (e) { msg(`<span class="bad">재시작 실패: ${esc(e.message)}</span>`); pollService(); }
+  }
+  ta.addEventListener("input", mark);
+  ta.addEventListener("keyup", pos); ta.addEventListener("click", pos);
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !ta.readOnly) {
+      e.preventDefault();
+      document.execCommand("insertText", false, "    ");   // keeps the browser's undo history
+    } else if (e.key === "s" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(false); }
+  });
+  $("#ccx-reload").onclick = async () => {
+    if (dirty() && !await ask({ title: "되돌리기", message: "저장하지 않은 변경을 버리고 파일을 다시 읽습니다.", ok: "되돌리기", danger: true })) return;
+    load().catch(e => msg(`<span class="bad">${esc(e.message)}</span>`));
+  };
+  $("#ccx-save").onclick = () => save(false);
+  $("#ccx-save-restart").onclick = () => save(true);
+  const openNow = () => { if (card.open && !loaded) load().catch(e => msg(`<span class="bad">읽기 실패: ${esc(e.message)}</span>`)); };
+  card.open = lstore.get(key, "0") === "1";
+  card.ontoggle = () => { lstore.set(key, card.open ? "1" : "0"); openNow(); };
+  openNow();
+  addEventListener("beforeunload", e => { if (dirty()) e.preventDefault(); });
+}
+
+// ---- backend log viewer window (moved here from the launcher) ------------------------------
+$("#b-log").onclick = () => {
+  const w = Math.min(1400, screen.availWidth), h = Math.round(screen.availHeight * 0.6);
+  window.open("/log.html", "sendust_log", `popup,width=${w},height=${h},left=${(screen.availLeft ?? 0)},top=${(screen.availTop ?? 0) + screen.availHeight - h}`);
+};
+
 // ---- app-window guide ----------------------------------------------------------------------
 {
   const card = $("#app-card"), key = card.dataset.store;

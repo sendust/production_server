@@ -206,6 +206,50 @@ def write_caspar_channels(path: str, chans: list[dict]) -> dict:
     return {"backup": str(bak)}
 
 
+# ------------------------------------------------------------------ casparcg.config: whole file (text editor)
+CC_RAW_MAX = 2 << 20
+
+
+def caspar_config_raw(path: str) -> dict:
+    p = Path(path)
+    st = p.stat()
+    text = p.read_text(encoding="utf-8", errors="replace")
+    return {"path": path, "text": text, "mtime": st.st_mtime_ns, "size": st.st_size, "writable": os.access(path, os.W_OK),
+            "chown_cmd": f"sudo chown {pwd.getpwuid(os.getuid()).pw_name} {path}"}
+
+
+def write_caspar_config_raw(path: str, text: str, base_mtime: int | None) -> dict:
+    """Replace casparcg.config with text after checking that it is well-formed XML with a <configuration>
+    root and <channels>, and that nobody changed the file since the editor loaded it (base_mtime).
+    The previous file goes to data/casparcg_config_backups; the file is written in place (root's folder)."""
+    if len(text.encode("utf-8")) > CC_RAW_MAX:
+        raise ValueError("파일이 너무 큽니다")
+    try:
+        root = ET.fromstring(text.encode("utf-8"))
+    except ET.ParseError as e:
+        line, col = e.position
+        raise ValueError(f"XML 오류 {line}행 {col + 1}열: {e}") from None
+    if root.tag != "configuration":
+        raise ValueError(f"최상위 요소가 <configuration> 이 아닙니다 (<{root.tag}>)")
+    if root.find("channels") is None or not root.findall("channels/channel"):
+        raise ValueError("<channels> 안에 <channel> 이 하나도 없습니다")
+    if not os.access(path, os.W_OK):
+        raise PermissionError(path)
+    p = Path(path)
+    if base_mtime is not None and p.stat().st_mtime_ns != base_mtime:
+        raise FileExistsError("편집하는 동안 casparcg.config 가 바뀌었습니다 (다른 창 / 출력 채널 편집). 다시 읽은 뒤 고치세요")
+    old = p.read_text(encoding="utf-8", errors="replace")
+    if old == text:
+        return {"backup": None, **caspar_config_raw(path)}
+    CC_BACKUPS.mkdir(parents=True, exist_ok=True)
+    bak = CC_BACKUPS / f"casparcg.config.{time.strftime('%Y%m%d_%H%M%S')}"
+    bak.write_text(old, encoding="utf-8")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    log.info("casparcg.config: whole file written from the text editor (backup %s)", bak.name)
+    return {"backup": str(bak), **caspar_config_raw(path)}
+
+
 # ------------------------------------------------------------------ CasparCG log files
 LOG_MAX_LINES = 5000
 LOG_SCAN_BYTES = 16 << 20   # read at most the last 16 MB of a file when filtering

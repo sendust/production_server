@@ -45,7 +45,6 @@
     <div id="nics"></div>
   </div>
 
-  <button class="ubtn" id="b-log" title="로그 뷰어 창">로그 뷰어</button>
   <button class="ubtn" id="b-browser" title="미디어 브라우저 창">미디어 브라우저</button>
   <button class="ubtn" id="b-settings" title="환경설정 (새 탭): 채널 구성, CasparCG 서비스, 전체 설정">환경설정</button>
   <hr>
@@ -129,11 +128,9 @@ function playRect(i) {
 }
 const openPlay = (idx, i) => open(`sendust_player_${idx}`, `/player.html?ch=${idx}`, playRect(i));
 const openBrowser = () => { const s = scr(), L = areaLeft(); return open("sendust_browser", "/browser.html", { x: L, y: s.y, w: Math.min(1400, s.x + s.w - L), h: Math.round(s.h * 0.9) }); };
-const openLog = () => { const s = scr(), L = areaLeft(); const h = Math.round(s.h * 0.4); return open("sendust_log", "/log.html", { x: L, y: s.y + s.h - h, w: s.x + s.w - L, h }); };
 
 $("#b-browser").onclick = openBrowser;
 $("#b-settings").onclick = () => window.open("/settings.html", "sendust_settings");   // a normal tab, not a popup
-$("#b-log").onclick = openLog;
 // 일괄 실행: the browser lets one click open ONE popup unless popups are allowed for this site, so
 // window.open() returns null from the second window on. Then the button becomes "다음 창 (n/N)" and
 // each further click opens the next window, with a hint how to allow popups (then one click opens all).

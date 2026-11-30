@@ -63,12 +63,19 @@
   pre.logview { margin: 8px 0 0; height: 440px; min-height: 120px; resize: vertical; overflow: auto; background: #0d0f12; border: 1px solid var(--line);
     border-radius: 4px; padding: 6px 8px; font: 12px/1.45 var(--mono); white-space: pre; user-select: text; color: #c9d1d9; }
   pre.logview .w { color: #ffd27a; } pre.logview .e { color: #ff8a80; font-weight: 700; } pre.logview .d { color: #7d8590; }
+  textarea.cfgedit { display: block; width: 100%; height: 520px; min-height: 160px; resize: vertical; box-sizing: border-box; margin: 6px 0 0;
+    background: #0d0f12; color: #c9d1d9; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px;
+    font: 13px/1.45 var(--mono); tab-size: 4; white-space: pre; overflow: auto; user-select: text; }
+  textarea.cfgedit:focus { outline: 1px solid var(--cyan); }
+  textarea.cfgedit.dirty { border-color: var(--warn); }
+  textarea.cfgedit[readonly] { color: #8b949e; }
   .live-on { color: var(--ok); font-weight: 700; } .live-off { color: var(--dim); }
 </style>
 </head>
 <body>
 <div class="st">
   <header class="st-title"><h1>환경설정</h1><span class="dim mono" id="host"></span><span class="sp"></span>
+    <button class="ubtn sm" id="b-log" title="백엔드 로그 뷰어 창 (접속한 클라이언트, 재생 · 명령 기록)">로그 뷰어</button>
     <span class="dim mono" id="ver"></span></header>
 
   <!-- CasparCG service -->
@@ -183,6 +190,26 @@
         채널 수를 바꾸면 아래 <b>채널 구성</b>에서 재생 채널 매핑도 맞춰 저장하세요.</p>
     </div>
   </section>
+
+  <!-- casparcg.config as text (folded by default; open state remembered) -->
+  <details class="card" id="ccx-card" data-store="sp.ccxOpen">
+    <summary><h2>casparcg.config 직접 편집 <span class="sub mono" id="ccx-path"></span></h2></summary>
+    <div class="body">
+      <div id="ccx-hint"></div>
+      <textarea id="ccx-text" class="cfgedit" spellcheck="false" autocomplete="off" wrap="off"></textarea>
+      <div class="row-btns">
+        <span class="dim mono" id="ccx-pos"></span>
+        <span class="sp" style="flex:1"></span>
+        <span id="ccx-msg"></span>
+        <button class="ubtn" id="ccx-reload" title="casparcg.config 를 다시 읽기 (저장하지 않은 변경 버림)">되돌리기</button>
+        <button class="ubtn primary" id="ccx-save">저장</button>
+        <button class="ubtn danger" id="ccx-save-restart" title="저장한 뒤 CasparCG 서비스를 재시작해 바로 적용 (송출이 멈춥니다)">저장 + CasparCG 재시작</button>
+      </div>
+      <p class="note">파일 전체를 그대로 고칩니다. 저장 전에 XML 형식(<code>&lt;configuration&gt;</code>, <code>&lt;channels&gt;</code>)을 검사하고,
+        편집하는 동안 다른 곳에서 파일이 바뀌었으면 저장하지 않습니다. 저장할 때마다 이전 파일을 <code>data/casparcg_config_backups/</code> 에 남깁니다.
+        CasparCG 는 <b>재시작할 때</b> 이 파일을 읽습니다. Tab = 들여쓰기 4칸, Ctrl+S = 저장.</p>
+    </div>
+  </details>
 
   <!-- channel plan -->
   <section class="card">
