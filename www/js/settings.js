@@ -97,10 +97,11 @@ function renderChannels() {
     <td><select data-f="clean_out">${chOptions(c.clean_out, false)}</select></td>
     <td><select data-f="osd_out">${chOptions(c.osd_out ?? null, true)}</select></td>
     <td><select data-f="tc_mode">${TC.map(([v, l]) => `<option value="${v}" ${c.tc_mode === v ? "selected" : ""}>${l}</option>`).join("")}</select></td>
+    <td><select data-f="serial">${serialOptions(c.serial)}</select></td>
     <td><button class="ibtn" data-del="${i}" title="이 재생 채널 삭제">✕</button></td></tr>`).join("");
   for (const el of $$("#ch-table [data-f]")) el.onchange = el.oninput = () => {
     const c = cfg.channels[Number(el.closest("tr").dataset.i)], f = el.dataset.f;
-    c[f] = f === "name" || f === "tc_mode" ? el.value : (el.value === "" ? null : Number(el.value));
+    c[f] = f === "name" || f === "tc_mode" || f === "serial" ? el.value : (el.value === "" ? null : Number(el.value));
     markDirty();
   };
   for (const b of $$("#ch-table [data-del]")) b.onclick = () => { cfg.channels.splice(Number(b.dataset.del), 1); renderChannels(); markDirty(); };
@@ -134,6 +135,148 @@ function applyPlan(withOsd) {
   writeInput($('[data-k="osd.enabled"]'), withOsd);
   renderChannels(); markDirty();
 }
+
+// ---- serial remote --------------------------------------------------------------------------
+let serStat = { ports: [], recent: [], devices: [], actions: {}, bauds: [9600] };
+const ser = () => (cfg.serial ??= { ports: [], protocols: [] });
+function serialOptions(sel) {
+  const names = (cfg.serial?.ports ?? []).map(p => p.name);
+  if (sel && !names.includes(sel)) names.push(sel);
+  return `<option value="">없음 (시리얼 제어 안 받음)</option>` +
+    names.map(n => `<option value="${esc(n)}" ${n === sel ? "selected" : ""}>${esc(n)}</option>`).join("");
+}
+const opt = (v, cur, label = v) => `<option value="${esc(String(v))}" ${String(v) === String(cur) ? "selected" : ""}>${esc(String(label))}</option>`;
+function renderSerial() {
+  const s = ser(), st = serStat;
+  // ports
+  $("#ser-ports tbody").innerHTML = s.ports.map((p, i) => {
+    const live = st.ports.find(x => x.name === p.name);
+    const state = !p.enabled && p.enabled !== undefined ? '<span class="dim">꺼짐</span>'
+      : !live ? '<span class="dim">재시작 후 적용</span>'
+      : live.open ? `<span class="ok">● 열림</span> <span class="dim">${live.frames}프레임${live.dropped ? ` · 버림 ${live.dropped}` : ""}</span>`
+      : `<span class="bad" title="${esc(live.error)}">● ${esc(live.error)}</span>`;
+    return `<tr data-i="${i}">
+      <td><input type="checkbox" data-p="enabled" ${p.enabled !== false ? "checked" : ""}></td>
+      <td><input type="text" data-p="name" value="${esc(p.name)}"></td>
+      <td><input type="text" data-p="device" list="ser-devs" value="${esc(p.device || "")}" placeholder="/dev/ttyUSB0"></td>
+      <td><select data-p="baud">${st.bauds.map(b => opt(b, p.baud)).join("")}</select></td>
+      <td><select data-p="bytesize">${[8, 7, 6, 5].map(b => opt(b, p.bytesize ?? 8)).join("")}</select></td>
+      <td><select data-p="parity">${[["N", "없음"], ["E", "짝수"], ["O", "홀수"]].map(([v, l]) => opt(v, p.parity ?? "N", l)).join("")}</select></td>
+      <td><select data-p="stopbits">${[1, 2].map(b => opt(b, p.stopbits ?? 1)).join("")}</select></td>
+      <td><input type="number" data-p="timeout_ms" min="1" max="5000" value="${p.timeout_ms ?? 50}"></td>
+      <td><select data-p="protocol">${s.protocols.map(x => opt(x.name, p.protocol)).join("")}</select></td>
+      <td>${state}</td>
+      <td><button class="ibtn" data-pdel="${i}" title="이 포트 삭제">✕</button></td></tr>`;
+  }).join("") || '<tr><td colspan="11" class="dim">시리얼 포트가 없습니다</td></tr>';
+  let dl = $("#ser-devs");
+  if (!dl) { dl = document.createElement("datalist"); dl.id = "ser-devs"; document.body.append(dl); }
+  dl.innerHTML = st.devices.map(d => `<option value="${esc(d.device)}">${esc(d.label)}</option>`).join("");
+  for (const el of $$("#ser-ports [data-p]")) el.onchange = () => {
+    const p = s.ports[Number(el.closest("tr").dataset.i)], k = el.dataset.p;
+    let v = el.type === "checkbox" ? el.checked : ["baud", "bytesize", "stopbits", "timeout_ms"].includes(k) ? Number(el.value) : el.value.trim();
+    if (k === "name") {   // keep channel assignments pointing at the renamed port
+      if (!v || s.ports.some(x => x !== p && x.name === v)) { toast("포트 이름이 비었거나 이미 있습니다"); return renderSerial(); }
+      for (const c of cfg.channels) if (c.serial === p.name) c.serial = v;
+    }
+    p[k] = v;
+    renderSerial(); renderChannels(); markDirty();
+  };
+  for (const b of $$("#ser-ports [data-pdel]")) b.onclick = () => {
+    const p = s.ports.splice(Number(b.dataset.pdel), 1)[0];
+    for (const c of cfg.channels) if (c.serial === p.name) c.serial = "";
+    renderSerial(); renderChannels(); markDirty();
+  };
+  // protocols
+  const acts = Object.entries(st.actions);
+  $("#ser-protos").innerHTML = s.protocols.map((pr, i) => `<div class="proto" data-i="${i}">
+    <div class="ph">
+      <label>이름 <input type="text" data-r="name" value="${esc(pr.name)}" style="width:180px"></label>
+      <label title="한 명령의 바이트 수">길이 <input type="number" data-r="length" min="1" max="64" value="${pr.length}" style="width:70px"> byte</label>
+      <label title="받은 바이트를 이 순서로 다시 놓은 뒤 코드와 비교 (1부터). 예: 2 1 = 순서 뒤집기. 비우면 받은 순서">바이트 순서
+        <input type="text" data-r="order" value="${esc(pr.order || "")}" placeholder="받은 순서" style="width:110px"></label>
+      <span class="sp" style="flex:1"></span>
+      <span class="dim">사용 포트: ${esc(s.ports.filter(p => p.protocol === pr.name).map(p => p.name).join(", ") || "-")}</span>
+      <button class="ibtn" data-rdel="${i}" title="이 프로토콜 삭제" ${s.ports.some(p => p.protocol === pr.name) ? "disabled" : ""}>✕</button>
+    </div>
+    <table class="tb"><thead><tr><th style="width:150px">코드 (16진수)</th><th>기능 (재생 채널)</th><th style="width:40px"></th></tr></thead><tbody>
+    ${(pr.commands || []).map((c, k) => `<tr data-k="${k}">
+      <td><input type="text" class="code ${codeOk(c.code, pr.length) ? "" : "bad"}" data-c="code" value="${esc(c.code)}" placeholder="${"00".repeat(pr.length)}"></td>
+      <td><select data-c="action">${acts.map(([a, l]) => opt(a, c.action, `${a.toUpperCase()} — ${l}`)).join("")}</select></td>
+      <td><button class="ibtn" data-cdel="${k}" title="이 명령 삭제">✕</button></td></tr>`).join("")}
+    </tbody></table>
+    <div class="row-btns"><button class="ubtn sm" data-cadd="${i}">+ 명령 추가</button></div></div>`).join("") ||
+    '<div class="dim">프로토콜이 없습니다</div>';
+  for (const el of $$("#ser-protos [data-r]")) el.onchange = () => {
+    const pr = s.protocols[Number(el.closest(".proto").dataset.i)], k = el.dataset.r;
+    const v = k === "length" ? Math.round(Number(el.value)) : el.value.trim();
+    if (k === "name") {
+      if (!v || s.protocols.some(x => x !== pr && x.name === v)) { toast("프로토콜 이름이 비었거나 이미 있습니다"); return renderSerial(); }
+      for (const p of s.ports) if (p.protocol === pr.name) p.protocol = v;
+    }
+    pr[k] = v;
+    renderSerial(); markDirty();
+  };
+  for (const el of $$("#ser-protos [data-c]")) el.onchange = () => {
+    const pr = s.protocols[Number(el.closest(".proto").dataset.i)], c = pr.commands[Number(el.closest("tr").dataset.k)];
+    c[el.dataset.c] = el.dataset.c === "code" ? el.value.replace(/\s+/g, "").toLowerCase() : el.value;
+    renderSerial(); markDirty();
+  };
+  for (const b of $$("#ser-protos [data-cdel]")) b.onclick = () => {
+    s.protocols[Number(b.closest(".proto").dataset.i)].commands.splice(Number(b.dataset.cdel), 1); renderSerial(); markDirty();
+  };
+  for (const b of $$("#ser-protos [data-cadd]")) b.onclick = () => {
+    const pr = s.protocols[Number(b.dataset.cadd)];
+    (pr.commands ??= []).push({ code: "", action: "play" }); renderSerial(); markDirty();
+  };
+  for (const b of $$("#ser-protos [data-rdel]")) b.onclick = () => { s.protocols.splice(Number(b.dataset.rdel), 1); renderSerial(); markDirty(); };
+  renderSerialMonitor();
+  const perm = st.ports.find(p => /Permission denied/.test(p.error));
+  $("#ser-hint").innerHTML = perm ? `<div class="warn-box">백엔드가 시리얼 장치를 열 권한이 없습니다. 서버에서 한 번 실행한 뒤 다시 로그인해 백엔드를 재시작하세요:
+    <code class="cmd">sudo usermod -aG dialout ${esc(st.user || "$USER")}</code></div>` : "";
+}
+const codeOk = (code, len) => /^([0-9a-f]{2})+$/i.test(code || "") && code.length === len * 2;
+function renderSerialMonitor() {
+  const s = ser();
+  $("#ser-mon tbody").innerHTML = [...serStat.recent].reverse().map((r, i) => {
+    const port = s.ports.find(p => p.name === r.port), pr = s.protocols.find(x => x.name === port?.protocol);
+    const known = pr?.commands?.some(c => c.code === r.code);
+    return `<tr><td>${new Date(r.t * 1000).toLocaleTimeString("ko-KR", { hour12: false })}</td><td>${esc(r.port)}</td><td>${esc(r.raw)}</td>
+      <td>${esc(r.code || "-")}</td><td>${r.action ? esc(r.action) : '<span class="dim">(없음)</span>'}</td>
+      <td>${r.code && pr && !known ? `<button class="ibtn" data-learn="${esc(r.code)}" data-proto="${esc(pr.name)}" title="이 코드를 ${esc(pr.name)} 에 추가">+ 명령</button>` : ""}</td></tr>`;
+  }).join("") || '<tr><td colspan="6" class="dim">받은 데이터 없음</td></tr>';
+  for (const b of $$("#ser-mon [data-learn]")) b.onclick = () => {
+    const pr = s.protocols.find(x => x.name === b.dataset.proto);
+    (pr.commands ??= []).push({ code: b.dataset.learn, action: "play" });
+    renderSerial(); markDirty(); toast(`${b.dataset.learn} 를 ${pr.name} 에 추가했습니다 — 기능을 고르고 저장하세요`, 2500);
+  };
+}
+$("#ser-port-add").onclick = () => {
+  const s = ser();
+  let n = 1; while (s.ports.some(p => p.name === `REMOTE${n}`)) n++;
+  const used = new Set(s.ports.map(p => p.device));
+  const dev = serStat.devices.find(d => !used.has(d.device))?.device || "";
+  s.ports.push({ name: `REMOTE${n}`, device: dev, baud: 9600, bytesize: 8, parity: "N", stopbits: 1, timeout_ms: 50,
+                 protocol: s.protocols[0]?.name || "", enabled: true });
+  renderSerial(); renderChannels(); markDirty();
+};
+$("#ser-proto-add").onclick = () => {
+  const s = ser();
+  let n = 1; while (s.protocols.some(p => p.name === `protocol ${n}`)) n++;
+  s.protocols.push({ name: `protocol ${n}`, length: 2, order: "", commands: [] });
+  renderSerial(); markDirty();
+};
+async function pollSerial() {
+  try {
+    const r = await api("serial");
+    const changed = JSON.stringify([r.ports, r.devices]) !== JSON.stringify([serStat.ports, serStat.devices]);
+    const mon = JSON.stringify(r.recent) !== JSON.stringify(serStat.recent);
+    serStat = r;
+    const typing = document.activeElement?.closest?.("#ser-card");
+    if (cfg && changed && !typing) renderSerial(); else if (cfg && mon) renderSerialMonitor();
+  } catch { /* backend restarting */ }
+}
+setInterval(() => { if (!document.hidden) pollSerial(); }, 1000);
+pollSerial();
 
 // ---- dirty / save --------------------------------------------------------------------------
 function isDirty() { return JSON.stringify(cfg) !== JSON.stringify(base) || !!$('[data-k="__password"]')?.value; }
@@ -442,7 +585,7 @@ async function load() {
   document.title = `${r.info.title} [Settings] {${r.info.stamp}}`;
   $("#host").textContent = r.info.host;
   $("#ver").textContent = `backend ${r.info.stamp}${r.info.commit ? ` · ${r.info.commit}` : ""}`;
-  renderForm(); renderDetect(); renderChannels(); renderService(r.service); markDirty();
+  renderForm(); renderDetect(); renderChannels(); renderSerial(); renderService(r.service); markDirty();
   if (!r.running) $("#save-msg").textContent = "파일의 채널 구성이 실행 중인 백엔드와 다릅니다 — 백엔드 재시작 필요";
 }
 

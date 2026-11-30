@@ -69,6 +69,14 @@
   textarea.cfgedit:focus { outline: 1px solid var(--cyan); }
   textarea.cfgedit.dirty { border-color: var(--warn); }
   textarea.cfgedit[readonly] { color: #8b949e; }
+  h3.sh { margin: 14px 0 6px; font-size: 15px; color: var(--cyan); display: flex; gap: 10px; align-items: baseline; }
+  h3.sh .sub { font-size: 12px; color: var(--dim); font-weight: 400; }
+  .proto { border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; margin: 6px 0; background: #1b1f24; }
+  .proto .ph { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .proto .ph label { display: inline-flex; gap: 6px; align-items: center; color: var(--dim); font-size: 13px; }
+  .proto table.tb td, #ser-ports td { padding: 3px 6px; }
+  input.code { font-family: var(--mono); width: 130px !important; }
+  input.bad, select.bad { border-color: var(--bad) !important; }
   .live-on { color: var(--ok); font-weight: 700; } .live-off { color: var(--dim); }
 </style>
 </head>
@@ -223,7 +231,7 @@
         <button class="ubtn" id="plan-osd">클린 + OSD 쌍</button>
         <span class="dim" id="plan-desc"></span>
       </div>
-      <table class="tb" id="ch-table"><thead><tr><th style="width:40px">#</th><th>재생 채널 이름</th><th>클린 출력</th><th>OSD 출력</th><th>TC 종류</th><th style="width:50px"></th></tr></thead><tbody></tbody></table>
+      <table class="tb" id="ch-table"><thead><tr><th style="width:40px">#</th><th>재생 채널 이름</th><th>클린 출력</th><th>OSD 출력</th><th>TC 종류</th><th title="이 재생 채널을 제어할 시리얼 포트 (없음 = 시리얼 제어 받지 않음)">시리얼 리모트</th><th style="width:50px"></th></tr></thead><tbody></tbody></table>
       <div class="row-btns"><button class="ubtn sm" id="ch-add">+ 재생 채널 추가</button>
         <label class="uchk"><input type="checkbox" data-k="osd.enabled"> OSD 사용</label></div>
       <p class="note">클린 출력 = 재생 채널의 프로그램 출력. OSD 출력 = 같은 영상에 TC·파일명을 얹은 출력(CasparCG HTML producer). 한 CasparCG 채널은 한 곳에만 씁니다.</p>
@@ -239,6 +247,26 @@
   <section class="card"><h2>OSD 화면</h2><div class="body grid" id="g-osd"></div></section>
   <section class="card"><h2>SDI 프리뷰 (WebRTC)</h2><div class="body grid" id="g-sdi"></div></section>
   <section class="card"><h2>외부 제어 · gang</h2><div class="body grid" id="g-ext"></div></section>
+  <section class="card" id="ser-card">
+    <h2>시리얼 리모트 <span class="sub">RS-232 / RS-422 · USB 와 PCI(on-board) 시리얼 모두 · 저장 + 백엔드 재시작 후 적용</span></h2>
+    <div class="body">
+      <div id="ser-hint"></div>
+      <h3 class="sh">포트</h3>
+      <table class="tb" id="ser-ports"><thead><tr><th style="width:44px" title="사용">사용</th><th>이름</th><th>장치</th><th style="width:96px">속도</th>
+        <th style="width:60px">데이터</th><th style="width:86px">패리티</th><th style="width:60px">정지</th><th style="width:84px" title="한 프레임의 바이트가 모두 들어올 때까지 기다리는 시간. 넘으면 받던 바이트를 버리고 다시 맞춤">timeout ms</th>
+        <th>프로토콜</th><th style="width:150px">상태</th><th style="width:40px"></th></tr></thead><tbody></tbody></table>
+      <div class="row-btns"><button class="ubtn sm" id="ser-port-add">+ 포트 추가</button>
+        <span class="dim">재생 채널마다 쓸 포트는 위 <b>채널 구성</b> 표의 "시리얼 리모트" 에서 고릅니다.</span></div>
+      <h3 class="sh">프로토콜</h3>
+      <div id="ser-protos"></div>
+      <div class="row-btns"><button class="ubtn sm" id="ser-proto-add">+ 프로토콜 추가</button></div>
+      <h3 class="sh">수신 모니터 <span class="sub">리모트 버튼을 누르면 받은 바이트가 여기 보입니다 — 모르는 코드는 "+ 명령" 으로 프로토콜에 추가</span></h3>
+      <table class="tb mono" id="ser-mon"><thead><tr><th style="width:110px">시각</th><th>포트</th><th>받은 바이트</th><th>코드 (순서 적용)</th><th>기능</th><th style="width:80px"></th></tr></thead><tbody></tbody></table>
+      <p class="note">프레임 = 정해진 길이의 바이트(시작/끝 바이트, CRC 없음). 첫 바이트부터 timeout 안에 길이만큼 들어오면 한 프레임으로 보고,
+        "바이트 순서"(예: <code>2 1</code> = 두 번째 바이트를 앞으로, 비우면 받은 순서)를 적용한 16진수 코드로 기능을 찾습니다.
+        기능은 그 포트를 고른 모든 재생 채널에서 실행됩니다. LOAD = CUE, PLAYLIST = Playlist play 체크 토글, ALTCM(대체광고)은 아직 동작하지 않습니다.</p>
+    </div>
+  </section>
 </div>
 
 <div class="savebar">

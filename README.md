@@ -126,6 +126,20 @@ int code = http.GET();          // 200 이면 성공
 인자는 없어도 된다. 인자가 숫자 0 이면(버튼을 뗄 때) 무시하므로 누를 때 1, 뗄 때 0 을 보내는 버튼도 한 번만 동작한다.
 OSC 에는 키가 없으므로 `ext_control.allow_ips` 로 보낼 수 있는 IP 를 제한한다.
 
+### 시리얼 리모트 (RS-232 / RS-422, USB 와 PCI·on-board 시리얼)
+
+환경설정 "시리얼 리모트" 에서 포트(장치, 속도, 데이터/패리티/정지 비트, 수신 timeout)와 프로토콜(길이, 바이트 순서, 코드 → 기능)을
+정의하고, "채널 구성" 표에서 재생 채널마다 포트를 고른다 ("없음" = 시리얼 제어 안 받음). 저장 + 백엔드 재시작 후 적용.
+
+- 프레임 = 정해진 길이의 바이트(시작/끝 바이트, CRC 없음). 첫 바이트부터 timeout 안에 길이만큼 오면 한 프레임, 넘으면 받던 바이트를 버리고 다시 맞춘다.
+- 바이트 순서: `2 1` = 받은 두 번째 바이트를 앞으로 (비우면 받은 순서). 그 결과의 16진수(`33bb`)로 기능을 찾는다.
+- 기능: play, pause, toggle, load(= CUE), prev, next(로드 후 일시정지 대기), top, eject, playlist(Playlist play 체크 토글), altcm(대체광고 — 자리만, 아직 동작 안 함).
+- 기본 프로토콜 "sendust 2byte": `33bb` PREV · `11ee` NEXT · `22dd` PAUSE · `24db` LOAD · `21de` PLAY · `21ef` PLAYLIST · `12aa` ALTCM.
+- 수신 모니터: 받은 바이트·코드·기능이 실시간으로 보이고, 모르는 코드는 "+ 명령" 으로 프로토콜에 바로 추가한다.
+- 장치 목록: `/dev/serial/by-id/*` (USB, 꽂는 순서가 바뀌어도 같은 이름), `/dev/ttyUSB*`, `/dev/ttyACM*`, 실제 UART 가 있는 `/dev/ttyS*`.
+  USB 를 뽑았다 꽂으면 3초마다 다시 연다. pyserial 없이 termios 로 직접 연다.
+- 권한: 백엔드 사용자가 `dialout` 그룹이어야 한다 — `sudo usermod -aG dialout <사용자>` 후 다시 로그인해 백엔드 재시작.
+
 ## API (gang control 대비)
 
 모든 UI 기능은 `/api/v1` REST + `/ws` WebSocket 으로 되어 있어, 다른 서버의 gang 제어 UI 가 그대로 쓸 수 있다.
@@ -183,6 +197,7 @@ gang UI 의 origin 을 넣는다.
 - AMCP `SEEK`/`LENGTH`/`IN`/`OUT` 은 채널 프레임 단위(1080i5994 → 59.94/s). 백엔드가 소스 프레임을 변환한다.
 - `CALL SEEK` 는 IN/OUT 을 무시하고, OUT 밖에서 재개하면 OUT 을 지나 재생한다 → 백엔드가 범위를 제한.
 - 이미지 producer 는 재생 위치를 보내지 않는다 → 백엔드가 이미지 재생 시간을 직접 잰다.
+- 이미지 producer 는 그림을 화면 전체로 늘린다 (`SCALE_MODE FIT` 은 왼쪽 위 기준이라 가운데 정렬이 안 됨) → 백엔드가 이미지를 채널 크기 PNG 로 한 번 만들어(`<media>/.sendust_img/`, 투명 배경) 그것을 재생한다. 채널보다 크면 비율 유지하며 전체가 보이게 축소, 같거나 작으면 원래 크기로 가운데.
 - OSC `mixer/audio/volume` = 채널별 int32 peak, dBFS = 20·log10(v/2³¹).
 - ffmpeg consumer: 옵션은 `-format`, `-codec:v`, `-filter:v` 형식. `-an` 미지원(다음 토큰을 값으로 먹음) → 오디오는 mono Opus 로 최소화.
   프리뷰를 켜 두면 CasparCG CPU 가 약 3~4코어 늘어난다.

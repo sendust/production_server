@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from . import config as config_mod
+from . import serial_remote
 from .config import CONFIG_PATH, ROOT
 
 log = logging.getLogger("settings")
@@ -403,6 +404,7 @@ def validate(cfg: dict) -> list[str]:
         errs.append("http.port 가 올바르지 않습니다")
     if cfg.get("auth") and not cfg.get("password"):
         errs.append("인증을 켜려면 비밀번호가 필요합니다")
+    errs += serial_remote.validate(cfg)
     return errs
 
 

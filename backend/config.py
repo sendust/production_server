@@ -43,6 +43,12 @@ DEFAULTS = {
     # args "" = sdi_preview.DEFAULT_ARGS (CasparCG ffmpeg consumer option syntax)
     "sdi_preview": {"rtsp_base": "rtsp://127.0.0.1:8554", "path_prefix": "sendust_ch", "webrtc_port": 8889, "args": ""},
     "total_sdi_consumer": 0,
+    # serial remote (backend/serial_remote.py): ports, fixed-length protocols, channels[n].serial = port name
+    "serial": {"ports": [], "protocols": [
+        {"name": "sendust 2byte", "length": 2, "order": "", "commands": [
+            {"code": "33bb", "action": "prev"}, {"code": "11ee", "action": "next"}, {"code": "22dd", "action": "pause"},
+            {"code": "24db", "action": "load"}, {"code": "21de", "action": "play"}, {"code": "21ef", "action": "playlist"},
+            {"code": "12aa", "action": "altcm"}]}]},
     "channels": [],
 }
 
@@ -66,6 +72,7 @@ def load(path: Path = CONFIG_PATH) -> dict:
         ch.setdefault("channel_index", i)
         ch.setdefault("name", f"PLAY {i + 1}")
         ch.setdefault("osd_out", None)
+        ch.setdefault("serial", "")   # serial remote port name, "" = none
         if ch.get("tc_mode") not in ("source", "elapsed"):
             ch["tc_mode"] = "source"
         if not isinstance(ch.get("clean_out"), int):

@@ -130,6 +130,20 @@ int code = http.GET();          // 200 = success
 Arguments are optional. A numeric argument of 0 (button release) is ignored, so a button that sends 1 on press
 and 0 on release triggers only once. OSC has no key, so `ext_control.allow_ips` limits which IPs may send.
 
+### Serial remote (RS-232 / RS-422, USB and PCI / on-board ports)
+
+Settings → "시리얼 리모트": ports (device, baud, data / parity / stop bits, receive timeout) and protocols (length, byte order,
+code → action); each playback channel picks a port in the channel table ("없음" = no serial control). Applies after saving + backend restart.
+
+- A frame is a fixed number of bytes (no start / end byte, no checksum). Bytes that do not complete a frame within the timeout from its first byte are dropped (resync).
+- Byte order: `2 1` = second received byte first (empty = as received); the resulting hex (`33bb`) selects the action.
+- Actions: play, pause, toggle, load (= CUE), prev, next (load and wait paused), top, eject, playlist (toggle "Playlist play"), altcm (alternative commercial — placeholder, not implemented yet).
+- Default protocol "sendust 2byte": `33bb` PREV · `11ee` NEXT · `22dd` PAUSE · `24db` LOAD · `21de` PLAY · `21ef` PLAYLIST · `12aa` ALTCM.
+- Receive monitor: received bytes, code and action live; an unknown code is added to the protocol with "+ 명령".
+- Devices: `/dev/serial/by-id/*` (USB, stable across replugging), `/dev/ttyUSB*`, `/dev/ttyACM*`, `/dev/ttyS*` with a real UART. An unplugged
+  port is reopened every 3 s. Opened with termios directly (no pyserial).
+- Permission: the backend user must be in `dialout` — `sudo usermod -aG dialout <user>`, log in again, restart the backend.
+
 ## API (for gang control)
 
 Every UI function goes through `/api/v1` REST + the `/ws` WebSocket, so a gang-control UI on another server can use
@@ -187,6 +201,7 @@ Frame units: the API uses source frame numbers. `out` is, as in an EDL, the firs
 - AMCP `SEEK`/`LENGTH`/`IN`/`OUT` count channel frames (1080i5994 → 59.94/s). The backend converts from source frames.
 - `CALL SEEK` ignores IN/OUT, and resuming outside OUT plays past OUT → the backend limits the range.
 - The image producer reports no play position → the backend times image playback itself.
+- The image producer stretches a picture over the whole frame (`SCALE_MODE FIT` scales from the top-left, so it is not centred) → the backend renders each image once into a channel-sized PNG (`<media>/.sendust_img/`, transparent surround) and plays that: larger than the frame = scaled down keeping the aspect ratio, whole picture visible; frame size or smaller = original size, centred.
 - OSC `mixer/audio/volume` = int32 peak per audio channel, dBFS = 20·log10(v/2³¹).
 - ffmpeg consumer: options are written `-format`, `-codec:v`, `-filter:v`. `-an` is not supported (it eats the next
   token as its value) → audio is reduced to mono Opus. With the preview on, CasparCG uses about 3–4 more CPU cores.

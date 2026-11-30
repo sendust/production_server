@@ -31,6 +31,7 @@ from .common_tc import frames_to_tc, tc_to_frames
 from .engine import Engine
 from .fsops import Conflict, FsError, Jobs, Roots
 from .growing import Growing
+from .serial_remote import SerialRemote
 from .media import Media
 from .osd import Osd
 from . import scenes as scenes_mod
@@ -135,6 +136,7 @@ class App:
         self.service = settings_mod.CasparService(self.cfg["casparcg"]["service"], lambda: self.caspar_pid())
         self.auth = Auth(self.cfg)
         self.ext = ExtControl(self)
+        self.serial = SerialRemote(self)
         self.favorites = JsonStore(DATA / "favorites.json", list(self.cfg["browser"].get("favorites", [])))
         self.sessions = JsonStore(DATA / "sessions.json", {})
         self.osc_transport = None
@@ -173,6 +175,7 @@ class App:
         self.osc_transport = await osc.listen(self.cfg["casparcg"]["osc_port"], self.engine.on_osc)
         self.amcp.start()
         await self.ext.start_osc()
+        self.serial.start()
         self._ticker = asyncio.create_task(self._tick())
         self._osd_task = asyncio.create_task(self._osd_loop())
 
@@ -261,6 +264,7 @@ class App:
         self._osd_task.cancel()
         await self.amcp.stop()
         self.ext.stop()
+        self.serial.stop()
         self.sysinfo.stop()
         self.growing.stop()
         self.cmem.save()
@@ -868,6 +872,12 @@ async def caspar_channels_save(b: CasparChannels, request: Request):
     log.warning("casparcg.config output channels changed by %s: %s (applies after a CasparCG restart)",
                 client_ip(request), ", ".join(f"{c.get('video_mode')}/DL{c.get('device')}" for c in b.channels))
     return {**r, **settings_mod.caspar_channels_model(path, app_state.caspar_pid())}
+
+
+@api.get("/api/v1/serial")
+async def serial_status():
+    """Serial remote: open state of each port, last received frames, devices present, actions."""
+    return app_state.serial.view()
 
 
 @api.get("/api/v1/caspar/config")
