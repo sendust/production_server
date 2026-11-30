@@ -152,7 +152,7 @@ function renderSerial() {
   $("#ser-ports tbody").innerHTML = s.ports.map((p, i) => {
     const live = st.ports.find(x => x.name === p.name);
     const state = !p.enabled && p.enabled !== undefined ? '<span class="dim">꺼짐</span>'
-      : !live ? '<span class="dim">재시작 후 적용</span>'
+      : !live ? '<span class="dim">저장하면 적용</span>'
       : live.open ? `<span class="ok">● 열림</span> <span class="dim">${live.frames}프레임${live.dropped ? ` · 버림 ${live.dropped}` : ""}</span>`
       : `<span class="bad" title="${esc(live.error)}">● ${esc(live.error)}</span>`;
     return `<tr data-i="${i}">

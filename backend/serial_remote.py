@@ -271,6 +271,17 @@ class SerialRemote:
     def stop(self):
         for p in self.ports:
             p.close()
+        self.ports = []
+
+    def apply(self, serial: dict, channels: list[dict]):
+        """Settings saved: take the new ports / protocols and the channels' port choice at once
+        (no backend restart). Channels are matched by position; a changed channel count still needs a restart."""
+        self.stop()
+        self.app.cfg["serial"] = serial
+        for c, n in zip(self.app.cfg["channels"], channels):
+            c["serial"] = n.get("serial") or ""
+        self.start()
+        log.info("serial remote settings applied: %d port(s)", len(self.ports))
 
     def players_of(self, port_name: str):
         return [p for p, c in zip(self.app.players, self.app.cfg["channels"]) if c.get("serial") == port_name]

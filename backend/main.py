@@ -834,6 +834,8 @@ async def save_settings(b: SettingsSave, request: Request):
         for p in app_state.players:
             p.preload_sec = pre
         log.info("playlist preload time -> %.1f s (applied live)", pre)
+    # serial remote: ports, protocols and channel assignment apply at once
+    app_state.serial.apply(saved.get("serial") or {"ports": [], "protocols": []}, saved.get("channels") or [])
     log.info("settings saved (client %s); backend restart applies them", client_ip(request))
     return {"ok": True, "restart_required": True}
 

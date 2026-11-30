@@ -133,7 +133,7 @@ and 0 on release triggers only once. OSC has no key, so `ext_control.allow_ips` 
 ### Serial remote (RS-232 / RS-422, USB and PCI / on-board ports)
 
 Settings → "시리얼 리모트": ports (device, baud, data / parity / stop bits, receive timeout) and protocols (length, byte order,
-code → action); each playback channel picks a port in the channel table ("없음" = no serial control). Applies after saving + backend restart.
+code → action); each playback channel picks a port in the channel table ("없음" = no serial control). Applies on "저장" (no backend restart).
 
 - A frame is a fixed number of bytes (no start / end byte, no checksum). Bytes that do not complete a frame within the timeout from its first byte are dropped (resync).
 - Byte order: `2 1` = second received byte first (empty = as received); the resulting hex (`33bb`) selects the action.
