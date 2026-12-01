@@ -170,7 +170,7 @@ body { background: var(--bg); }
 .sysbox .sec[data-fold] > .r:first-child .k::before { content: "▾ "; font-size: 10px; }
 .sysbox .sec.folded > .r:first-child .k::before { content: "▸ "; }
 .sysbox .sec.folded > :not(:first-child) { display: none; }
-.sysbox .sec .fsum { display: none; color: var(--dim); font-size: 11px; font-family: var(--mono); }
+.sysbox .sec .fsum { display: none; color: var(--dim); font-size: 11px; font-family: var(--mono); margin-left: auto; align-self: center; }
 .sysbox .sec.folded .fsum { display: inline; }
 .sysbox .sec.nic.folded .sub { display: none; }
 .sysbox canvas.g { width: 100%; display: block; }

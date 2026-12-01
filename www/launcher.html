@@ -30,15 +30,15 @@
       <div class="lg"><span><i style="background:#3987e5"></i>코어별</span><span><i style="background:#f2c94c"></i>전체 60초</span></div>
     </div>
     <div class="r"><span class="k">RAM free</span><span id="s-mem">-</span></div>
-    <div class="sec">
-      <div class="r"><span class="k">GPU</span><span id="s-gput">-</span></div>
+    <div class="sec" data-fold="gpu">
+      <div class="r"><span class="k">GPU</span><span class="fsum" id="f-gpu"></span><span id="s-gput">-</span></div>
       <div class="gb" id="gb-gpu"><span>GPU</span><i><b></b></i><em>-</em></div>
       <div class="gb" id="gb-enc"><span>ENC</span><i><b></b></i><em>-</em></div>
       <div class="gb" id="gb-dec"><span>DEC</span><i><b></b></i><em>-</em></div>
       <div class="gb" id="gb-vram"><span>VRAM</span><i><b></b></i><em>-</em></div>
     </div>
-    <div class="sec">
-      <div class="r"><span class="k">Media</span><span id="s-disk">-</span></div>
+    <div class="sec" data-fold="media">
+      <div class="r"><span class="k">Media</span><span class="fsum" id="f-disk"></span><span id="s-disk">-</span></div>
       <div class="gb disk" id="gb-disk"><i><b></b></i></div>
       <div class="sub" id="s-disk2"></div>
     </div>
@@ -208,7 +208,7 @@ function pushHist(h) {
   }
 }
 
-// CPU / Caspar RAM / each NIC fold to their header line (click it); remembered per browser
+// CPU / Caspar RAM / GPU / Media / each NIC fold to their header line (click it); remembered per browser
 const folded = k => lget(`sp.fold.${k}`, "0") === "1";
 for (const el of $$(".sysbox .sec[data-fold]")) el.classList.toggle("folded", folded(el.dataset.fold));
 $("#sys").addEventListener("click", e => {
@@ -371,6 +371,7 @@ connectWs(m => {
   $("#s-gput").textContent = g ? (g.temp_c != null ? `${g.temp_c.toFixed(0)}°C` : "") : "none";
   $("#s-gput").className = g?.temp_c > 85 ? "bad" : g?.temp_c > 75 ? "warn" : "";
   $("#s-gput").title = g ? `${g.name}${g.power_w != null ? ` · ${g.power_w.toFixed(0)} W` : ""}` : "";
+  $("#f-gpu").textContent = g ? `${pct(g.util_gpu)} · VRAM ${g.mem_total_mib ? Math.round(g.mem_used_mib / g.mem_total_mib * 100) + "%" : "-"}` : "";   // shown when folded
   setBar("#gb-gpu", (g?.util_gpu ?? 0) / 100, pct(g?.util_gpu), "GPU 3D/compute");
   setBar("#gb-enc", (g?.util_enc ?? 0) / 100, pct(g?.util_enc), "NVENC");
   setBar("#gb-dec", (g?.util_dec ?? 0) / 100, pct(g?.util_dec), "NVDEC");
@@ -383,6 +384,7 @@ connectWs(m => {
   $("#s-disk").className = freeFrac < 0.05 ? "bad" : freeFrac < 0.15 ? "warn" : "";
   setBar("#gb-disk", d ? 1 - freeFrac : 0, "", d ? `used ${fmtBytes(d.total - d.free)} / ${fmtBytes(d.total)}` : "");
   $("#gb-disk").classList.toggle("low", freeFrac < 0.15);
+  $("#f-disk").textContent = d ? `free ${fmtBytes(d.free)}` : "";
   $("#s-disk2").textContent = d ? `free ${fmtBytes(d.free)} / ${fmtBytes(d.total)}` : "";
   drawNics(sy.nics || []);
   $("#sys").title = `${sy.hostname ?? ""}\n${sy.cpu_model ?? ""}\n${(sy.nics || []).map(n => `${n.name}: ${n.ips.join(", ")}`).join("\n")}`;
