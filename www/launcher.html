@@ -17,14 +17,14 @@
     <div class="r"><span class="k">CasparCG</span><span id="s-amcp" class="bad">●</span></div>
     <div class="r" title="CasparCG 서버 프로세스가 시작된 뒤 지난 시간 (재시작/크래시 확인용)"><span class="k">Age</span><span id="s-cage">-</span></div>
     <div class="age-warn hidden" id="s-cage-warn" title="CasparCG 를 오래 켜 두면 메모리·GPU 자원이 쌓입니다. 송출이 없는 시간에 재시작하세요 (환경설정 → CasparCG 서비스)">24시간 넘게 실행 중<br>재시작 권장</div>
-    <div class="sec" id="cmem" title="CasparCG 서버 프로세스(하위 프로세스 포함)의 메모리(RSS). 1분마다 기록, 프로세스가 바뀌면 새로 시작.
+    <div class="sec" id="cmem" data-fold="cmem" title="CasparCG 서버 프로세스(하위 프로세스 포함)의 메모리(RSS). 1분마다 기록, 프로세스가 바뀌면 새로 시작.
 증가 = 최근 6시간(데이터가 짧으면 그만큼)의 기울기, 시간당. 계속 + 이면 메모리가 새고 있는 것 → 송출 없는 시간에 재시작">
       <div class="r"><span class="k">Caspar RAM</span><span id="s-crss">-</span></div>
       <canvas class="g g-cmem" id="g-cmem"></canvas>
       <div class="lg"><span id="s-cspan">-</span><span>증가 <b id="s-crate">-</b></span></div>
     </div>
     <div class="r"><span class="k">OSC</span><span id="s-osc" class="bad">●</span></div>
-    <div class="sec">
+    <div class="sec" data-fold="cpu">
       <div class="r"><span class="k">CPU</span><span id="s-cpu">-</span></div>
       <canvas class="g g-cpu" id="g-cpu"></canvas>
       <div class="lg"><span><i style="background:#3987e5"></i>코어별</span><span><i style="background:#f2c94c"></i>전체 60초</span></div>
@@ -208,6 +208,17 @@ function pushHist(h) {
   }
 }
 
+// CPU / Caspar RAM / each NIC fold to their header line (click it); remembered per browser
+const folded = k => lget(`sp.fold.${k}`, "0") === "1";
+for (const el of $$(".sysbox .sec[data-fold]")) el.classList.toggle("folded", folded(el.dataset.fold));
+$("#sys").addEventListener("click", e => {
+  const head = e.target.closest(".sec[data-fold] > .r:first-child");
+  if (!head) return;
+  const sec = head.parentElement, on = !sec.classList.contains("folded");
+  sec.classList.toggle("folded", on);
+  lset(`sp.fold.${sec.dataset.fold}`, on ? "1" : "0");
+});
+
 function canvas2d(c) {
   const dpr = devicePixelRatio || 1, r = c.getBoundingClientRect();
   if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) {
@@ -263,8 +274,8 @@ function drawNics(nics) {
   const names = up.map(n => n.name).join(",");
   if (box.dataset.names !== names) {
     box.dataset.names = names;
-    box.innerHTML = up.map(n => `<div class="sec nic" data-nic="${esc(n.name)}">
-      <div class="r"><span class="k">${esc(n.name)}</span><span class="sub">${n.speed_mbps ? (n.speed_mbps >= 1000 ? n.speed_mbps / 1000 + "G" : n.speed_mbps + "M") : ""}</span></div>
+    box.innerHTML = up.map(n => `<div class="sec nic${folded("nic:" + n.name) ? " folded" : ""}" data-nic="${esc(n.name)}" data-fold="nic:${esc(n.name)}">
+      <div class="r"><span class="k">${esc(n.name)}</span><span class="fsum"></span><span class="sub">${n.speed_mbps ? (n.speed_mbps >= 1000 ? n.speed_mbps / 1000 + "G" : n.speed_mbps + "M") : ""}</span></div>
       <canvas class="g g-nic"></canvas>
       <div class="lg"><span><i style="background:${RX}"></i>RX <b class="rx">-</b></span><span><i style="background:${TX}"></i>TX <b class="tx">-</b></span></div></div>`).join("");
   }
@@ -273,6 +284,7 @@ function drawNics(nics) {
     const el = box.querySelector(`[data-nic="${CSS.escape(n.name)}"]`);
     el.querySelector(".rx").textContent = bps(n.rx_bps);
     el.querySelector(".tx").textContent = bps(n.tx_bps);
+    el.querySelector(".fsum").textContent = `↓${bps(n.rx_bps)} ↑${bps(n.tx_bps)}`;   // shown when folded
     const c = el.querySelector("canvas");
     const [g, w, hh] = canvas2d(c);
     const max = Math.max(1e6, ...h.map(p => Math.max(p.rx, p.tx))) * 1.1;

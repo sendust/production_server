@@ -165,6 +165,14 @@ body { background: var(--bg); }
 /* launcher sysinfo graphs */
 .sysbox .sec { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; border-top: 1px solid #2a2a2a; }
 .sysbox .sub { color: var(--dim); font-size: 11px; text-align: right; }
+/* foldable sections (CPU, Caspar RAM, NICs): click the header line */
+.sysbox .sec[data-fold] > .r:first-child { cursor: pointer; user-select: none; }
+.sysbox .sec[data-fold] > .r:first-child .k::before { content: "▾ "; font-size: 10px; }
+.sysbox .sec.folded > .r:first-child .k::before { content: "▸ "; }
+.sysbox .sec.folded > :not(:first-child) { display: none; }
+.sysbox .sec .fsum { display: none; color: var(--dim); font-size: 11px; font-family: var(--mono); }
+.sysbox .sec.folded .fsum { display: inline; }
+.sysbox .sec.nic.folded .sub { display: none; }
 .sysbox canvas.g { width: 100%; display: block; }
 .sysbox .g-cpu { height: 48px; }
 .sysbox .g-nic { height: 30px; }
