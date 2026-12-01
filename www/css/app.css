@@ -1,7 +1,7 @@
 :root {
   --bg: #0f1216; --panel: #161b21; --panel2: #1c232b; --line: #29313a; --fg: #dfe5eb; --dim: #8592a0;
   --accent: #4ea1ff; --ok: #3fb950; --warn: #d29922; --bad: #f85149;
-  --in: #36c5d6; --out: #ff9b3d; --playhead: #ff4d4d;
+  --in: #36c5d6; --out: #ff9b3d; --trim: #ffe14d; --playhead: #ff4d4d;
   --tl-bg: #12161b; --tl-track: #222a33; --tl-region: #2f4a63; --tl-tick: #3a4450; --tl-hover: #ffffff55;
   --tl-zoom: #c9a2ff88; --tl-zoom-line: #c9a2ff;
   --meter-bg: #1f262e; --meter-grid: #2a323c; --meter-low: #2ea043; --meter-mid: #d2b622; --meter-high: #f85149; --meter-ref: #d2b622;
@@ -171,6 +171,7 @@ table.rzt.fixed td.name { max-width: none; width: auto; }
 .pl td.name { max-width: 0; width: 45%; overflow: hidden; text-overflow: ellipsis; }
 .pl td.tc { font-family: var(--mono); }
 .pl td.tc.in { color: var(--in); } .pl td.tc.out { color: var(--out); }
+.pl td.tc.trim { color: var(--trim); font-weight: 700; }   /* IN / OUT moved off the clip's own start / end */
 .pl tr { user-select: none; }
 .pl tr.cur td { background: var(--pl-cur, #3d1414); }   /* on-air line: REC red */
 .pl tr.cur td.name { font-weight: 700; color: var(--pl-cur-fg, #ff8a80); }

@@ -30,7 +30,7 @@ html[data-theme="brown"] {
 html[data-theme="white"], html[data-theme="pink"] {
   color-scheme: light;
   --cyan: #00808c; --accent: #00808c; --ok: #1f8f33; --warn: #b06a00; --bad: #d42d2d; --outc: #c25a00;
-  --in: #00808c; --out: #c25a00; --folder: #a87400;
+  --in: #00808c; --out: #c25a00; --folder: #a87400; --trim: #8a6d00;
 }
 html[data-theme="white"] {
   --bg: #eef0f3; --panel: #ffffff; --panel2: #e8ebef; --line: #c8cdd3; --fg: #1c2126; --dim: #5d6670;
