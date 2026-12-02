@@ -170,8 +170,8 @@ table.rzt.fixed td.name { max-width: none; width: auto; }
 .pl td.c-n { width: 34px; text-align: right; color: var(--dim); font-family: var(--mono); }
 .pl td.name { max-width: 0; width: 45%; overflow: hidden; text-overflow: ellipsis; }
 .pl td.tc { font-family: var(--mono); }
-.pl td.tc.in { color: var(--in); } .pl td.tc.out { color: var(--out); }
-.pl td.tc.trim { color: var(--trim); font-weight: 700; }   /* IN / OUT moved off the clip's own start / end */
+.pl td.tc.in, .pl td.tc.out, .pl td.tc.dur { color: var(--fg); }
+.pl td.tc.trim { color: var(--trim); font-weight: 700; }   /* IN / OUT moved off the clip's own start / end: IN, OUT, DUR */
 .pl tr { user-select: none; }
 .pl tr.cur td { background: var(--pl-cur, #3d1414); }   /* on-air line: REC red */
 .pl tr.cur td.name { font-weight: 700; color: var(--pl-cur-fg, #ff8a80); }
@@ -181,7 +181,7 @@ table.rzt.fixed td.name { max-width: none; width: auto; }
 .pl tr.next td.c-n::before { content: "NEXT "; color: var(--accent); font-size: 10px; }
 .pl tr.pause td { background: repeating-linear-gradient(135deg, var(--pause-a, #2a2412) 0 8px, var(--pause-b, #241f10) 8px 16px); color: var(--warn); font-weight: 700; text-align: center; letter-spacing: 2px; }
 .pl tr.pause.sel td { outline: 1px solid var(--accent); outline-offset: -1px; }
-.pl tr.missing td { color: var(--bad); text-decoration: line-through; }
+.pl tr.missing td, .pl tr.missing td.tc { color: var(--bad); text-decoration: line-through; }
 .pl tr.dropbefore td { box-shadow: inset 0 2px 0 var(--accent); }
 .pl.dropend tbody tr:last-child td { box-shadow: inset 0 -2px 0 var(--accent); }
 .pl.dragover { background: #4ea1ff10; }

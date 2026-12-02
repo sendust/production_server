@@ -186,13 +186,15 @@ export class PlaylistUI {
       n++;
       const img = it.kind === "image";   // IN / OUT: clip start = 00:00:00:00, not the MXF timecode
       const base = it.file.split("/").pop();
+      const trim = !img && (it.in > 0 || (it.frames && it.out < it.frames));
       const cell = {
         name: () => `<td class="name" title="${esc(it.file)}${it.name !== base ? `\n(이름 변경됨: ${esc(base)})` : ""}">${esc(it.name)}${it.name !== base ? ' <i class="renamed">✎</i>' : ""}</td>`,
         kind: () => `<td class="kind dim">${esc(it.kind)}${it.audio_ch ? ` · ${it.audio_ch}ch` : ""}</td>`,
-        // yellow = trimmed: IN after the clip's first frame / OUT before its end
-        in: () => `<td class="r tc in${!img && it.in > 0 ? " trim" : ""}">${img ? "" : framesToTc(it.in, it.fps, it.drop)}</td>`,
-        out: () => `<td class="r tc out${!img && it.frames && it.out < it.frames ? " trim" : ""}">${img ? "" : framesToTc(it.out, it.fps, it.drop)}</td>`,
-        dur: () => `<td class="r tc dur" data-dur="${it.id}">${durTc(itemFrames(it), it)}</td>`,
+        // TC text: plain (--fg) while the clip plays whole, --trim (yellow on dark themes) on IN, OUT and
+        // DURATION once the operator moved IN after the clip's first frame or OUT before its end
+        in: () => `<td class="r tc in${trim ? " trim" : ""}">${img ? "" : framesToTc(it.in, it.fps, it.drop)}</td>`,
+        out: () => `<td class="r tc out${trim ? " trim" : ""}">${img ? "" : framesToTc(it.out, it.fps, it.drop)}</td>`,
+        dur: () => `<td class="r tc dur${trim ? " trim" : ""}" data-dur="${it.id}">${durTc(itemFrames(it), it)}</td>`,
         onair: () => `<td class="r tc dim onair" data-eta="${it.id}"></td>`,
         size: () => `<td class="r size dim">${it.size != null ? fmtBytes(it.size) : ""}</td>`,
       };

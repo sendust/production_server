@@ -19,6 +19,7 @@ body { background: var(--bg); }
 .ubtn:hover { filter: brightness(1.15); }
 .ubtn:active { transform: translateY(1px); filter: brightness(.9); }
 .ubtn:disabled { opacity: .35; cursor: default; filter: none; transform: none; }
+.ubtn.two { font-size: 13px; line-height: 1.05; padding: 0 8px; }   /* two-line label */
 .ubtn.sm { height: 30px; min-width: 34px; padding: 0 8px; font-size: 13px; }
 .ubtn.on { background: linear-gradient(#2fbf45, #1d8c2f); color: #fff; }
 .ubtn.cyan { color: var(--cyan); }
