@@ -38,7 +38,7 @@
 
   <!-- state + timecode -->
   <section class="tcblk">
-    <div class="state eject" id="state">EJECT</div>
+    <div class="state eject" id="state" title="재생 상태 / 재생 모드 — PLAYLIST: 클립이 끝나면 다음 클립으로 이어서 재생, SINGLE CLIP: 이 클립만 재생하고 멈춤, ↻ = Loop"><span class="sw" id="state-w">EJECT</span><span class="pmode" id="pmode"></span></div>
     <div class="tcs">
       <span class="l tcsel" id="tc-lbl" title="클릭: MXF 타임코드 ↔ 경과 시간(IN = 0) 전환">TC</span><span class="v tcv tcsel" id="tc" title="클릭: MXF 타임코드 ↔ 경과 시간(IN = 0) 전환">--:--:--;--</span>
       <span class="l">/ DUR</span><span class="v tcv" id="tc-dur">--:--:--;--</span>
@@ -108,7 +108,7 @@
     <button class="ubtn preset mono" disabled title="준비 중">00:00:00:00</button>
   </section>
   <section class="lt2">
-    <label class="uchk" title="플레이리스트 연속 재생"><input type="checkbox" id="pl-enable"> Playlist play</label>
+    <label class="uchk plplay" title="플레이리스트 연속 재생"><input type="checkbox" id="pl-enable"> Playlist play</label>
     <label class="uchk loopgrp">Loop <select class="uselect" id="loopmode" style="height:30px;font-size:14px">
       <option value="none">none</option><option value="single">single</option><option value="playlist">playlist</option></select></label>
     <span class="coldd"><button class="uselect" id="pl-cols" title="플레이리스트에 표시할 열 선택 (열 머리를 끌어서 순서 변경)">Columns ▾</button>

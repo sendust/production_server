@@ -33,6 +33,7 @@ ACTIONS = {   # action -> description (settings page)
     "play": "재생", "pause": "일시정지", "toggle": "재생/일시정지 전환", "load": "LOAD (= CUE, 선택/현재 클립 로드)",
     "prev": "PREV (이전 클립 로드, 일시정지 대기)", "next": "NEXT (다음 클립 로드, 일시정지 대기)",
     "top": "IN 으로", "eject": "EJECT", "playlist": "Playlist play 체크 토글", "altcm": "대체광고 (아직 구현 안 됨)",
+    **{f"clip{n}": f"playlist {n}번 클립 재생" for n in range(1, 5)},
 }
 BAUDS = (1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400)
 _BAUD = {b: getattr(termios, f"B{b}") for b in BAUDS if hasattr(termios, f"B{b}")}
@@ -300,6 +301,14 @@ class SerialRemote:
                 p.pl.changed()
                 p.pl_changed()
                 p.logmsg(f"SERIAL playlist play {'ON' if p.pl.enabled else 'OFF'} ({port} {code})")
+            elif action.startswith("clip"):   # n-th clip of the list (the "#" column: PAUSE rows are not counted)
+                n = int(action[4:])
+                clips = [it for it in p.pl.items if it.get("type") == "clip"]
+                if n > len(clips):
+                    p.logmsg(f"SERIAL {n}번 클립 재생 ({port} {code}): 리스트에 클립이 {len(clips)}개뿐입니다", "warning")
+                    return
+                p.logmsg(f"SERIAL {n}번 클립 재생: {clips[n - 1]['name']} ({port} {code})")
+                await p.cue(clips[n - 1]["id"], play=True)
             elif action == "altcm":
                 p.logmsg(f"SERIAL ALTCM ({port} {code}): 대체광고는 아직 구현되지 않았습니다", "warning")
             else:   # same path as HTTP / OSC external control ("load" = cue)

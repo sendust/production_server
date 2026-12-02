@@ -60,6 +60,13 @@ body { background: var(--bg); }
 .tcblk { display: grid; grid-template-columns: 170px 1fr; border-top: 1px solid var(--line); flex: none; }
 .state { display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 800; background: var(--panel); border-right: 1px solid var(--line); text-transform: uppercase; letter-spacing: 1px; }
 .pb .state { border-radius: 0; padding: 0; }
+/* PLAY mode under the state word (player.js renderMode) */
+.pb .state { flex-direction: column; gap: 4px; }
+.state .pmode { font-size: 15px; font-weight: 800; letter-spacing: .5px; padding: 3px 10px; border-radius: 3px; line-height: 1.2; white-space: nowrap; }
+.state .pmode:empty { display: none; }
+.state .pmode.list { background: #19d3e6; color: #00262b; }
+.state .pmode.single { background: #c9a2ff; color: #1e0b3a; }
+.lt2 .plplay.on { color: var(--cyan); font-weight: 800; }
 .pb .state.playing { background: #123d1b; color: #5dff73; } .pb .state.paused { background: #3d2e0a; color: #ffc940; }
 .pb .state.ended { background: #4a1414; color: #ff6a5e; } .pb .state.cued { background: #0b3540; color: var(--cyan); }
 .pb .state.loading { background: #0b3540; color: var(--cyan); }

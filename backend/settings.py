@@ -55,9 +55,47 @@ def read_caspar_config(path: str) -> dict:
     return out
 
 
+# ------------------------------------------------------------------ DeckLink device names
+_DL_LINE = re.compile(r"^\s*(\S+) \[(.+)\]")
+_dl_cache: tuple[float, list[dict]] = (0.0, [])
+DL_CACHE_SEC = 300
+
+
+def decklink_devices() -> list[dict]:
+    """DeckLink devices in DeckLink API order = CasparCG's <device> numbering (1-based):
+    [{n, name ("DeckLink Duo (1)"), id, input, output}]. From `ffmpeg -sources/-sinks decklink`
+    (the DeckLink API iterator), cached for DL_CACHE_SEC; [] when ffmpeg has no DeckLink support."""
+    global _dl_cache
+    if time.monotonic() - _dl_cache[0] < DL_CACHE_SEC:
+        return _dl_cache[1]
+    found: dict[str, dict] = {}
+    for kind, flag in (("input", "-sources"), ("output", "-sinks")):
+        try:
+            out = subprocess.run(["ffmpeg", "-hide_banner", flag, "decklink"], capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        for line in out.splitlines():
+            m = _DL_LINE.match(line)
+            if m:
+                d = found.setdefault(m.group(1), {"id": m.group(1), "name": m.group(2), "input": False, "output": False})
+                d[kind] = True
+    # sources and sinks are both in iterator order; an output-only device is appended after the inputs
+    devs = [dict(d, n=i) for i, d in enumerate(found.values(), start=1)]
+    _dl_cache = (time.monotonic(), devs)
+    return devs
+
+
+def decklink_name(n) -> str | None:
+    try:
+        return next((d["name"] for d in decklink_devices() if d["n"] == int(n)), None)
+    except (TypeError, ValueError):
+        return None
+
+
 def consumer_label(c: dict) -> str:
     if c.get("type") == "decklink":
-        return f"DeckLink {c.get('device', '?')}"
+        name = decklink_name(c.get("device"))
+        return f"DeckLink {c.get('device', '?')}" + (f" · {name}" if name else "")
     return c.get("type", "?")
 
 
@@ -134,7 +172,8 @@ def caspar_channels_model(path: str, pid: int | None) -> dict:
                      "other": [consumer_label(c) for c in ch["consumers"] if c is not (decks[0] if decks else None)]})
     run = running_config(pid)
     return {"path": path, "error": cc["error"], "channels": rows, "writable": os.access(path, os.W_OK),
-            "video_modes": VIDEO_MODES, "decklinks": decklink_count(),
+            "video_modes": VIDEO_MODES, "decklinks": len(decklink_devices()) or decklink_count(),
+            "decklink_devices": decklink_devices(),
             "running_config": run, "running_other": bool(run and os.path.realpath(run) != os.path.realpath(path)),
             "chown_cmd": f"sudo chown {pwd.getpwuid(os.getuid()).pw_name} {path}"}
 

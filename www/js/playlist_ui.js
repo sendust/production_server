@@ -27,8 +27,9 @@ export function secTc(sec) {
 }
 
 export class PlaylistUI {
-  constructor(ch, { getPlayer, onCue }) {
+  constructor(ch, { getPlayer, onCue, onSet }) {
     this.ch = ch;
+    this.onSet = onSet;
     this.getPlayer = getPlayer;
     this.onCue = onCue;
     this.pl = null;
@@ -158,6 +159,7 @@ export class PlaylistUI {
     const ids = new Set(pl.items.map(i => i.id));
     for (const id of [...this.sel]) if (!ids.has(id)) this.sel.delete(id);
     $("#pl-enable").checked = pl.enabled;
+    this.onSet?.(pl);
     const slotSel = $("#pl-slot");
     slotSel.innerHTML = SLOTS.map(s => `<option value="${s}">LIST ${s}</option>`).join("");
     slotSel.value = pl.slot;

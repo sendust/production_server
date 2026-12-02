@@ -64,7 +64,22 @@ const timeline = new Timeline($("#timeline"), {
   onScrub: (f, final) => scrubTo(f, final),
 });
 const meter = new GridMeter($("#meter"), 2);
-const plui = new PlaylistUI(CH, { getPlayer: () => S.p });
+const plui = new PlaylistUI(CH, { getPlayer: () => S.p, onSet: () => renderMode() });
+
+// PLAY mode under the state word: PLAYLIST (continues with the next clip) or SINGLE CLIP (stops at OUT).
+// Loop "single" repeats the clip even with Playlist play on, so it counts as SINGLE CLIP.
+function renderMode() {
+  const p = S.p, pl = plui.pl, el = $("#pmode");
+  if (!el) return;
+  const single = !pl?.enabled || p?.loop_mode === "single";
+  const loop = p?.loop_mode === (single ? "single" : "playlist");
+  el.className = `pmode ${single ? "single" : "list"}`;
+  el.textContent = `${single ? "SINGLE CLIP" : "PLAYLIST"}${loop ? " ↻" : ""}`;
+  el.title = single
+    ? (p?.loop_mode === "single" ? "SINGLE CLIP · Loop single: 이 클립을 반복 재생" : "SINGLE CLIP: 이 클립이 끝나면 멈춥니다 (Playlist play 꺼짐)")
+    : (loop ? "PLAYLIST · Loop: 다음 클립으로 이어 재생, 끝나면 처음부터" : "PLAYLIST: 다음 클립으로 이어 재생, 마지막 클립에서 멈춤");
+  $(".plplay")?.classList.toggle("on", !!pl?.enabled);
+}
 let scenes = null;
 function makeScenes() {
   scenes = new Scenes({
@@ -173,8 +188,8 @@ function renderStatic() {
     p.osd ? `<span class="tag ${osdCls(p.osd_state)}">OSD CH${p.osd} → ${dl(p.osd_decklink)}</span>` : "",
   ].join("") : "";
   const [word, cls] = stateWord(p);
-  const se = $("#state");
-  se.textContent = word; se.className = `state ${cls}`;
+  $("#state-w").textContent = word; $("#state").className = `state ${cls}`;
+  renderMode();
   $("#btn-play").classList.toggle("on", p?.status === "playing");
   $("#btn-pause").classList.toggle("on", p?.status === "paused");
   renderInfo();

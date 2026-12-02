@@ -449,6 +449,11 @@ if (logCard.open) loadLog(true);
 // ---- casparcg.config output channels ----------------------------------------------------------
 let cco = null, ccoBase = null, ccoModel = null;
 const ccoDirty = () => JSON.stringify(cco) !== JSON.stringify(ccoBase);
+// "DeckLink 2 · DeckLink Duo (2)": CasparCG device number + the DeckLink API display name
+function dlLabel(d) {
+  const dev = (ccoModel?.decklink_devices || []).find(x => x.n === d);
+  return `DeckLink ${d}${dev ? ` · ${dev.name}${dev.output ? "" : " (출력 없음)"}` : ""}`;
+}
 function ccoRender() {
   const m = ccoModel;
   $("#cco-path").textContent = `${m.path}${m.decklinks ? ` · DeckLink 장치 ${m.decklinks}개 감지` : ""}`;
@@ -466,7 +471,7 @@ function ccoRender() {
     <td><select data-f="video_mode">${(m.video_modes.includes(c.video_mode) ? m.video_modes : [c.video_mode, ...m.video_modes])
       .map(v => `<option ${v === c.video_mode ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></td>
     <td><select data-f="device"><option value="">없음</option>${Array.from({ length: nDev }, (_, k) => k + 1).map(d =>
-      `<option value="${d}" ${d === c.device ? "selected" : ""}>DeckLink ${d}${d !== c.device && used.includes(d) ? " (다른 채널에서 사용)" : ""}</option>`).join("")}</select></td>
+      `<option value="${d}" ${d === c.device ? "selected" : ""}>${esc(dlLabel(d))}${d !== c.device && used.includes(d) ? " (다른 채널에서 사용)" : ""}</option>`).join("")}</select></td>
     <td class="dim">${esc((c.other || []).join(", ")) || "-"}</td>
     <td><button class="ibtn" data-del="${i}" title="이 출력 채널 삭제" ${cco.length < 2 ? "disabled" : ""}>✕</button></td></tr>`).join("");
   for (const el of $$("#cco-table [data-f]")) el.onchange = () => {
