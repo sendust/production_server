@@ -114,6 +114,7 @@ function renderPreview() {
   $("#pv-video").hidden = !on;
   $("#pv-live").hidden = !on;
   $("#info").hidden = on;
+  if (!on) fitInfo();
   if (on && sp.active) whep.start(`${location.protocol}//${location.hostname}:${sp.webrtc_port}/${sp.path}/whep`);
   else if (on) { $("#pv-live").textContent = "starting…"; }
   else whep.stop();
@@ -127,6 +128,15 @@ $("#pv-enable").onchange = async e => {
 function codecName(c) {
   return { mpeg2video: "MPEG-2", h264: "H.264", hevc: "HEVC", prores: "ProRes", dnxhd: "DNxHD", pcm_s24le: "PCM 24bit",
     pcm_s16le: "PCM 16bit", aac: "AAC", mp2: "MPEG-1 L2", ac3: "AC-3", mp3: "MP3", png: "PNG", mjpeg: "JPEG" }[c] || (c || "").toUpperCase();
+}
+
+// Too low for every line: drop info rows from the bottom until it fits (the file name always stays)
+function fitInfo() {
+  const el = $("#info");
+  if (el.hidden) return;
+  const rows = [...el.querySelectorAll(".row")];
+  rows.forEach(r => { r.hidden = false; });
+  for (let i = rows.length - 1; i >= 0 && el.scrollHeight > el.clientHeight + 1; i--) rows[i].hidden = true;
 }
 
 function renderInfo() {
@@ -146,6 +156,7 @@ function renderInfo() {
     ${a.channels ? `<div class="row"><span class="k">AUDIO</span>${esc(codecName(a.codec))}
       <span class="sub">${a.channels} ch · ${a.sample_rate / 1000} kHz${a.streams > 1 ? ` · ${a.streams} tracks` : ""}</span></div>`
       : '<div class="row"><span class="k">AUDIO</span><span class="sub">none</span></div>'}`;
+  fitInfo();
 }
 
 // ---------------------------------------------------------------- render
@@ -170,6 +181,8 @@ function renderStatic() {
   meter.setChannels(l?.info.audio?.channels ?? 0);   // 8 slots fixed; missing channels greyed out
   $("#loopmode").value = p?.loop_mode ?? "none";
   renderPreview();
+  // clip-info screen (preview off) while playing: green border running clockwise
+  $("#screen").classList.toggle("onair", p?.status === "playing" && !p?.sdi_preview?.enabled);
 }
 
 // Playlist play ON: "n/N" + remaining of the whole list (this clip + every clip after it)
@@ -315,12 +328,14 @@ const openBrowser = () => openWin("/browser.html", "sendust_browser", 1400, 980)
 $("#btn-browser").onclick = openBrowser;
 
 // preview area height: drag the bar under it (remembered per browser)
-const SCREEN_DEF = 290, SCREEN_MIN = 110;
+const SCREEN_DEF = 290, SCREEN_MIN = 34, SCREEN_TINY = 96;   // below TINY the clip info is the file name only
 function setScreenH(h, save = true) {
   const max = Math.max(SCREEN_MIN, window.innerHeight - 600);   // keep room for transport + a few list rows
   h = Math.round(Math.max(SCREEN_MIN, Math.min(max, h)));
   $("#screen").style.height = `${h}px`;
   $(".pb").classList.toggle("short", h < 200);
+  $(".pb").classList.toggle("tiny", h < SCREEN_TINY);
+  fitInfo();
   if (save) store.set("sp.screenH", String(h));
 }
 setScreenH(Number(store.get("sp.screenH", SCREEN_DEF)), false);

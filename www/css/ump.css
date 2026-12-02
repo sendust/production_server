@@ -40,10 +40,11 @@ body { background: var(--bg); }
 
 .screen { position: relative; height: 290px; background: var(--screen); overflow: hidden; flex: none; }
 .screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-.screen .info { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: clamp(4px, 1.15vw, 10px); padding: 14px clamp(10px, 2.5vw, 22px); }
+.screen .info { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: safe center; overflow: hidden; gap: clamp(4px, 1.15vw, 10px); padding: 14px clamp(10px, 2.5vw, 22px); }
 /* clip info scales with the window width (34 px at ~870 px wide, smaller in narrower windows) */
 .info .fn { font-size: clamp(15px, 3.9vw, 34px); font-weight: 800; line-height: 1.15; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .info .fn .ext { color: var(--cyan); }
+.screen .info > * { flex: none; }   /* never squeeze the file name: fitInfo() drops rows instead */
 .info .row { display: flex; gap: clamp(6px, 1.6vw, 14px); align-items: baseline; font-size: clamp(12px, 2.75vw, 24px); font-weight: 700; white-space: nowrap; min-width: 0; }
 .info .row > :last-child { overflow: hidden; text-overflow: ellipsis; }
 .info .row .k { width: clamp(44px, 8.7vw, 76px); flex: none; font-size: clamp(10px, 1.75vw, 15px); color: var(--dim); font-weight: 600; }
@@ -160,6 +161,21 @@ body { background: var(--bg); }
 .pb.short .info { gap: 4px; padding: 8px 18px; }
 .pb.short .info .fn { font-size: clamp(14px, 2.75vw, 24px); -webkit-line-clamp: 1; }
 .pb.short .info .row { font-size: clamp(11px, 1.95vw, 17px); }
+/* preview area dragged very low: file name only, one line */
+.pb.tiny .info { padding: 2px 12px; gap: 0; }
+.pb.tiny .info .row, .info .row[hidden] { display: none; }
+.pb.tiny .info .fn { font-size: clamp(13px, 2.2vw, 20px); -webkit-line-clamp: 1; line-height: 1.2; }
+
+/* clip info while PLAY: green border with a bright arc running clockwise */
+@property --onair-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.screen.onair::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2; padding: 3px;
+  background: conic-gradient(from var(--onair-a), #00e05a00 0deg, #00e05a 70deg, #b6ffcf 88deg, #00e05a00 90deg,
+    #00e05a00 180deg, #00e05a 250deg, #b6ffcf 268deg, #00e05a00 270deg), #1f9d4a66;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: onair-spin 2.4s linear infinite; }
+@keyframes onair-spin { to { --onair-a: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .screen.onair::after { animation: none; background: #00e05a; } }
 .pb .listwrap { min-height: 70px; }
 
 /* launcher sysinfo graphs */
