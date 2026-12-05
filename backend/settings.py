@@ -21,6 +21,8 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import psutil
+
 from . import config as config_mod
 from . import serial_remote
 from .config import CONFIG_PATH, ROOT
@@ -518,7 +520,7 @@ class CasparService:
             except OSError:
                 pass
         installed = st.get("LoadState") == "loaded"
-        return {
+        return {**self._proc_info(pid),
             "unit": self.unit, "installed": installed, "load": st.get("LoadState"),
             "active": st.get("ActiveState"), "sub": st.get("SubState"), "enabled": st.get("UnitFileState"),
             "main_pid": int(st.get("MainPID") or 0) or None, "since": st.get("ExecMainStartTimestamp") or None,
@@ -526,6 +528,26 @@ class CasparService:
             "caspar_pid": pid, "external": bool(pid and not in_unit),   # running, but not under the service
             "sudo_ok": await self._sudo_ok() if installed else False,
         }
+
+    @staticmethod
+    def _proc_info(pid: int | None) -> dict:
+        """Age and memory of the CasparCG process: RSS of the server itself and of the whole tree
+        (with the CEF helper processes), as the launcher's Caspar RAM graph counts it."""
+        if not pid:
+            return {}
+        try:
+            p = psutil.Process(pid)
+            rss = p.memory_info().rss
+            tree = rss
+            for c in p.children(recursive=True):
+                try:
+                    tree += c.memory_info().rss
+                except psutil.Error:
+                    pass
+            return {"proc_age_s": max(0, time.time() - p.create_time()), "proc_rss": rss, "proc_tree_rss": tree,
+                    "proc_children": len(p.children(recursive=True)), "mem_total": psutil.virtual_memory().total}
+        except psutil.Error:
+            return {}
 
     async def _sudo_ok(self) -> bool:
         rc, _ = await self._run("sudo", "-n", "-l", SYSTEMCTL, "start", self.unit, timeout=5)

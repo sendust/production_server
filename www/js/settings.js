@@ -349,6 +349,19 @@ function renderMediaPathWarn() {
 
 // ---- CasparCG service ------------------------------------------------------------------------
 let svcInstallCmd = "";
+// 3d 04:12:09 / 04:12:09
+function fmtAge(sec) {
+  sec = Math.floor(sec);
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+  const hms = [h, m, x].map(v => String(v).padStart(2, "0")).join(":");
+  return d ? `${d}일 ${hms}` : hms;
+}
+// RSS of casparcg itself, and with its CEF helper processes (= launcher "Caspar RAM"), % of system RAM
+function memInfo(s) {
+  const pct = v => s.mem_total ? ` (${(v / s.mem_total * 100).toFixed(1)}%)` : "";
+  return `<b>${fmtBytes(s.proc_rss)}</b>${pct(s.proc_rss)}` +
+    (s.proc_children ? ` <span class="dim">· 하위 프로세스 ${s.proc_children}개 포함 ${fmtBytes(s.proc_tree_rss)}${pct(s.proc_tree_rss)}</span>` : "");
+}
 function renderService(s) {
   $("#svc-unit").textContent = s.unit;
   const act = s.active === "active", ext = s.external;
@@ -358,6 +371,8 @@ function renderService(s) {
     <span class="k">서비스 상태</span><span>${state}</span>
     <span class="k">자동 시작 (enable)</span><span>${s.installed ? (s.enabled === "enabled" ? '<span class="ok">켜짐</span>' : `<span class="dim">${esc(s.enabled || "-")}</span>`) : "-"}</span>
     <span class="k">CasparCG 프로세스</span><span>${s.caspar_pid ? `pid ${s.caspar_pid}${ext ? ' <span class="warn">(서비스 밖에서 실행 중)</span>' : ""}` : '<span class="dim">없음</span>'}</span>
+    <span class="k">프로세스 실행 시간</span><span class="mono">${s.proc_age_s != null ? fmtAge(s.proc_age_s) : "-"}</span>
+    <span class="k">프로세스 메모리</span><span>${s.proc_rss != null ? memInfo(s) : "-"}</span>
     <span class="k">시작 시각</span><span class="mono">${esc(s.since || "-")}</span>
     <span class="k">유닛 파일</span><span class="mono">${esc(s.path || "-")}</span>`;
   let hint = "";
