@@ -159,6 +159,7 @@ class App:
             "media_path": str(self.roots.base("media")), "host_root": str(self.roots.base("host")),
             "video_layer": self.cfg["casparcg"]["video_layer"],
             "image_sec": self.cfg["playlist"]["image_sec"],
+            "user_button": self.cfg["user_button"],
         }
 
     def _growing_changed(self, d):

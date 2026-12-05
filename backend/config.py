@@ -30,6 +30,9 @@ DEFAULTS = {
     },
     "browser": {"lower_root": "/mnt", "favorites": []},
     "shared_playlist_path": "/mnt/storage1",
+    # launcher user button: opens url in a new tab; url null / "" = no button.
+    # {hostname}, {host}, {port}, {protocol}, {origin} ... = window.location of the launcher page
+    "user_button": {"label": "sVCR2", "url": "http://{hostname}:8300"},
     "osd": {
         "enabled": True,
         "update_frames": 4,   # overlay redraw / feed interval in source frames

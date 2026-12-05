@@ -11,7 +11,9 @@ let passwordSet = false;
 const TC = [["source", "파일 TC (빨간 TC)"], ["elapsed", "경과 (흰 TC, IN = 0)"]];
 const EXT_CMDS = ["", "play", "pause", "stop", "toggle", "top", "next", "prev", "eject", "cue"];
 const GROUPS = {
-  "g-general": [["title", "프로그램 제목", "text"], ["http.host", "HTTP 주소 (bind)", "text"], ["http.port", "HTTP 포트", "int"]],
+  "g-general": [["title", "프로그램 제목", "text"], ["http.host", "HTTP 주소 (bind)", "text"], ["http.port", "HTTP 포트", "int"],
+    ["user_button.label", "런처 사용자 버튼 이름", "text"],
+    ["user_button.url", "런처 사용자 버튼 주소 (빈 값 = 버튼 숨김 · {hostname} {host} {port} {protocol} {origin} = 런처 페이지 주소)", "text"]],
   "g-auth": [["auth", "웹 UI 로그인 사용", "bool"], ["__password", "새 비밀번호", "password"]],
   "g-caspar": [["casparcg.host", "CasparCG 주소", "text"], ["casparcg.amcp_port", "AMCP 포트", "int"],
     ["casparcg.osc_port", "OSC 수신 포트", "int"], ["casparcg.media_path", "media 경로", "text"],

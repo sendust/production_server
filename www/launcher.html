@@ -47,6 +47,7 @@
 
   <button class="ubtn" id="b-browser" title="미디어 브라우저 창">미디어 브라우저</button>
   <button class="ubtn" id="b-settings" title="환경설정 (새 탭): 채널 구성, CasparCG 서비스, 전체 설정">환경설정</button>
+  <button class="ubtn hidden" id="b-user"></button>
   <hr>
   <label class="pwsel" title="LAYOUT: 런처 오른쪽 화면을 몇 칸으로 나눠 재생 창을 놓을지 (창 테두리 포함해 딱 맞춤).
 AUTO = 재생 채널 수만큼, 1~6 = 그 칸 수. 창이 칸 수보다 많으면 왼쪽부터 다시 겹쳐 놓입니다">LAYOUT
@@ -131,6 +132,17 @@ const openBrowser = () => { const s = scr(), L = areaLeft(); return open("sendus
 
 $("#b-browser").onclick = openBrowser;
 $("#b-settings").onclick = () => window.open("/settings.html", "sendust_settings");   // a normal tab, not a popup
+// user button (config user_button): {name} = window.location.name of this page, e.g. {hostname} -> "nagoya1".
+// No url (null / "") = no button.
+const locMacro = u => u.replace(/\{(\w+)\}/g, (m, k) => typeof window.location[k] === "string" ? window.location[k] : m);
+function renderUserBtn() {
+  const ub = info?.user_button || {}, b = $("#b-user");
+  const url = typeof ub.url === "string" && ub.url.trim() ? locMacro(ub.url.trim()) : "";
+  b.classList.toggle("hidden", !url);
+  b.textContent = ub.label || "sVCR2";
+  b.title = `${url} (새 탭)`;
+  b.onclick = () => window.open(url, "sendust_user_button");
+}
 // 일괄 실행: the browser lets one click open ONE popup unless popups are allowed for this site, so
 // window.open() returns null from the second window on. Then the button becomes "다음 창 (n/N)" and
 // each further click opens the next window, with a hint how to allow popups (then one click opens all).
@@ -337,6 +349,7 @@ connectWs(m => {
     $("#host").textContent = info.host;
     $("#ver").textContent = `backend ${info.stamp}${info.commit ? ` · ${info.commit}` : ""}`;
     renderChannels();
+    renderUserBtn();
   }
   const s = m.type === "hello" ? m.sys : m.type === "sys" ? m : null;
   if (!s) return;
