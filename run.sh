@@ -12,6 +12,11 @@ stop() {
   rm -f $PIDF
 }
 start() { nohup .venv/bin/python -m backend.main >> logs/backend.log 2>&1 & echo $! > $PIDF; echo "started pid $(cat $PIDF)"; }
+# installed as a systemd service (deploy/install_backend_service.sh): go through the service
+UNIT=sendust-player.service
+if [ -f /etc/systemd/system/$UNIT ] && [ "${1:-start}" != log ]; then
+  exec sudo -n systemctl "${1:-start}" $UNIT
+fi
 case "${1:-start}" in
   start) start ;;
   stop) stop ;;

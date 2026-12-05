@@ -482,7 +482,12 @@ def save_config(new: dict, password: str | None) -> dict:
 
 
 def restart_backend():
-    """./run.sh restart in its own session, so it outlives this process."""
+    """./run.sh restart in its own session, so it outlives this process. Under the systemd service
+    (Restart=always) the process just ends itself (SIGTERM = the normal clean shutdown) and systemd
+    starts it again -- no sudo needed."""
+    if os.environ.get("SENDUST_SYSTEMD"):
+        asyncio.get_running_loop().call_later(0.5, os.kill, os.getpid(), signal.SIGTERM)
+        return
     subprocess.Popen(["setsid", "--fork", str(ROOT / "run.sh"), "restart"], cwd=str(ROOT),
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
