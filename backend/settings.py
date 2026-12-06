@@ -24,6 +24,7 @@ from pathlib import Path
 import psutil
 
 from . import config as config_mod
+from . import macros as macros_mod
 from . import serial_remote
 from .config import CONFIG_PATH, ROOT
 
@@ -446,6 +447,7 @@ def validate(cfg: dict) -> list[str]:
         errs.append("http.port 가 올바르지 않습니다")
     if cfg.get("auth") and not cfg.get("password"):
         errs.append("인증을 켜려면 비밀번호가 필요합니다")
+    errs += macros_mod.validate(cfg)
     errs += serial_remote.validate(cfg)
     return errs
 

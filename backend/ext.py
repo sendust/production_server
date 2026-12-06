@@ -6,6 +6,7 @@ Two transports, same command set (channel n = PLAY n, 1-based):
          GET      /ext/v1/<n>/status[?key=<key>]         -> key=value lines (text/plain)
   OSC    UDP <osc_port>, address /sendust/<n>/<command>  (no reply; an int/float argument 0 = button
          release and is ignored, so momentary buttons that send 1 then 0 fire once)
+  macros HTTP GET|POST /ext/v1/macro/<name>[?key=]  ·  OSC /sendust/macro/<name>   (backend/macros.py)
 
 Commands: play pause toggle top next prev aux1 aux2 (+ stop = pause, eject, cue = load the current item)
 aux1/aux2 are mapped in sendust_player.json (ext_control.aux1 / aux2) to one of the other commands.
@@ -88,6 +89,14 @@ class ExtControl:
             await p.cue(cur["id"])
         return "OK"
 
+    def run_macro(self, name: str, src: str) -> dict:
+        if not self.cfg.get("enabled", True):
+            raise ExtError(403, "external control disabled")
+        try:
+            return self.app.macros.run(name, src)
+        except KeyError:
+            raise ExtError(404, f"no macro {name}")
+
     def status(self, n: int) -> str:
         p = self.player(n)
         s = p.snapshot()
@@ -117,7 +126,7 @@ class ExtControl:
         parts = [x for x in addr.split("/") if x]
         if len(parts) == 4 and parts[1] == "ch":     # also accept /sendust/ch/<n>/<command>
             parts = [parts[0], parts[2], parts[3]]
-        if len(parts) != 3 or parts[0] != "sendust" or not parts[1].isdigit():
+        if len(parts) != 3 or parts[0] != "sendust" or not (parts[1].isdigit() or parts[1] == "macro"):
             return
         if args and isinstance(args[0], (int, float)) and not isinstance(args[0], bool) and args[0] == 0:
             return   # button release
@@ -127,6 +136,12 @@ class ExtControl:
             self.check(ip, self.cfg.get("key") or None)
         except ExtError as e:
             log.warning("OSC from %s refused: %s", ip, e)
+            return
+        if parts[1] == "macro":
+            try:
+                self.run_macro(parts[2], f"osc {ip}")
+            except ExtError as e:
+                log.warning("OSC macro %s from %s: %s", parts[2], ip, e)
             return
         asyncio.get_running_loop().create_task(self._osc_run(int(parts[1]), parts[2], ip))
 

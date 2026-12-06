@@ -24,6 +24,7 @@ DEFAULTS = {
         "video_layer": 10,
         "osd_route_layer": 10,
         "osd_overlay_layer": 20,
+        "audio_layer": 30,   # macro "audio" rows play here, on the playback channel's clean output
         "config_path": "/usr/share/casparcg-server-2.5/casparcg.config",   # read by the settings page (channel detection)
         "service": "casparcg.service",                                      # systemd system unit (settings page control)
         "log_dir": "",   # CasparCG log folder for the settings page; "" = <log-path> of casparcg.config
@@ -52,6 +53,9 @@ DEFAULTS = {
             {"code": "33bb", "action": "prev"}, {"code": "11ee", "action": "next"}, {"code": "22dd", "action": "pause"},
             {"code": "24db", "action": "load"}, {"code": "21de", "action": "play"}, {"code": "21ef", "action": "playlist"},
             {"code": "12aa", "action": "altcm"}]}]},
+    # macros (backend/macros.py): one trigger (serial / HTTP / OSC) -> several timed actions
+    "macros": [],
+    "udp_packets": [],   # [{name, host, port, format: hex|ascii, data}] (backend/udp_out.py)
     "channels": [],
 }
 
@@ -71,6 +75,8 @@ def _merge(base: dict, over: dict) -> dict:
 def load(path: Path = CONFIG_PATH) -> dict:
     with open(path, encoding="utf-8") as f:
         cfg = _merge(DEFAULTS, json.load(f))
+    from .macros import migrate   # old serial salvos / serial.udp_packets -> macros / udp_packets
+    migrate(cfg)
     for i, ch in enumerate(cfg["channels"]):
         ch.setdefault("channel_index", i)
         ch.setdefault("name", f"PLAY {i + 1}")

@@ -134,12 +134,29 @@ OSC 에는 키가 없으므로 `ext_control.allow_ips` 로 보낼 수 있는 IP 
 
 - 프레임 = 정해진 길이의 바이트(시작/끝 바이트, CRC 없음). 첫 바이트부터 timeout 안에 길이만큼 오면 한 프레임, 넘으면 받던 바이트를 버리고 다시 맞춘다.
 - 바이트 순서: `2 1` = 받은 두 번째 바이트를 앞으로 (비우면 받은 순서). 그 결과의 16진수(`33bb`)로 기능을 찾는다.
-- 기능: play, pause, toggle, load(= CUE), prev, next(로드 후 일시정지 대기), top, eject, playlist(Playlist play 체크 토글), altcm(대체광고 — 자리만, 아직 동작 안 함).
+- 기능 (코드 하나에 하나): play, pause, toggle, load(= CUE), prev, next(로드 후 일시정지 대기), top, eject, playlist(Playlist play 체크 토글), clip(n번 클립 재생), altcm(대체광고 — 자리만, 아직 동작 안 함), UDP 패킷, 매크로.
 - 기본 프로토콜 "sendust 2byte": `33bb` PREV · `11ee` NEXT · `22dd` PAUSE · `24db` LOAD · `21de` PLAY · `21ef` PLAYLIST · `12aa` ALTCM.
 - 수신 모니터: 받은 바이트·코드·기능이 실시간으로 보이고, 모르는 코드는 "+ 명령" 으로 프로토콜에 바로 추가한다.
 - 장치 목록: `/dev/serial/by-id/*` (USB, 꽂는 순서가 바뀌어도 같은 이름), `/dev/ttyUSB*`, `/dev/ttyACM*`, 실제 UART 가 있는 `/dev/ttyS*`.
   USB 를 뽑았다 꽂으면 3초마다 다시 연다. pyserial 없이 termios 로 직접 연다.
 - 권한: 백엔드 사용자가 `dialout` 그룹이어야 한다 — `sudo usermod -aG dialout <사용자>` 후 다시 로그인해 백엔드 재시작.
+
+### 매크로 (외부 명령 하나 → 여러 동작)
+
+환경설정 "매크로" 에서 이름, 재생 채널, 동작 목록을 정한다. "저장" 하면 바로 적용.
+
+```
+GET|POST http://<서버>:8300/ext/v1/macro/<이름>?key=<key>    → 200 "OK\n" | 404 "ERR no macro <이름>"
+OSC      /sendust/macro/<이름>                               (외부 제어 OSC 포트, 인자 0 = 무시)
+시리얼   프로토콜 기능 "MACRO — <이름>"
+```
+
+- 동작: 재생 기능(play, pause, …, clip n), UDP 패킷 전송(`udp_packets`), AUDIO.
+- 모든 동작을 표 순서대로 곧바로 시작한다 (앞 동작을 기다리지 않음). 동작마다 지연 ms 와 기준을 정한다:
+  명령 수신 = 트리거를 받은 순간, PLAY 시작 = 매크로 채널이 실제로 재생을 시작한 순간 (OSC 로 확인, 10초 안에 시작하지 않으면 건너뜀).
+- AUDIO: media 폴더의 오디오 파일(10초 이하, 저장할 때 ffprobe 로 검사)을 `MIXER <clean>-<audio_layer> VOLUME v` → `PLAY <clean>-<audio_layer> "<파일>"`.
+  `casparcg.audio_layer` 기본 30. 미리 로드하지 않고, 정지하지 않는다 (끝까지 재생, 다음 AUDIO 가 바꿈).
+- 예전 설정의 시리얼 SALVO(같은 코드 여러 줄, 지연/기준이 있는 줄)는 처음 읽을 때 매크로 `SALVO_<코드>` 로 바뀐다. `serial.udp_packets` → `udp_packets`.
 
 ## API (gang control 대비)
 

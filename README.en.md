@@ -138,12 +138,29 @@ code → action); each playback channel picks a port in the channel table ("없�
 
 - A frame is a fixed number of bytes (no start / end byte, no checksum). Bytes that do not complete a frame within the timeout from its first byte are dropped (resync).
 - Byte order: `2 1` = second received byte first (empty = as received); the resulting hex (`33bb`) selects the action.
-- Actions: play, pause, toggle, load (= CUE), prev, next (load and wait paused), top, eject, playlist (toggle "Playlist play"), altcm (alternative commercial — placeholder, not implemented yet).
+- Actions (one per code): play, pause, toggle, load (= CUE), prev, next (load and wait paused), top, eject, playlist (toggle "Playlist play"), clip (play clip n), altcm (alternative commercial — placeholder, not implemented yet), a UDP packet, a macro.
 - Default protocol "sendust 2byte": `33bb` PREV · `11ee` NEXT · `22dd` PAUSE · `24db` LOAD · `21de` PLAY · `21ef` PLAYLIST · `12aa` ALTCM.
 - Receive monitor: received bytes, code and action live; an unknown code is added to the protocol with "+ 명령".
 - Devices: `/dev/serial/by-id/*` (USB, stable across replugging), `/dev/ttyUSB*`, `/dev/ttyACM*`, `/dev/ttyS*` with a real UART. An unplugged
   port is reopened every 3 s. Opened with termios directly (no pyserial).
 - Permission: the backend user must be in `dialout` — `sudo usermod -aG dialout <user>`, log in again, restart the backend.
+
+### Macros (one external command → several actions)
+
+Settings → "매크로": name, playback channel, list of actions. Applies on "저장".
+
+```
+GET|POST http://<server>:8300/ext/v1/macro/<name>?key=<key>   → 200 "OK\n" | 404 "ERR no macro <name>"
+OSC      /sendust/macro/<name>                                (ext control OSC port, argument 0 = ignored)
+serial   protocol action "MACRO — <name>"
+```
+
+- Actions: player actions (play, pause, …, clip n), UDP packet (`udp_packets`), AUDIO.
+- All actions start at once in table order (none waits for the previous one); each has a delay (ms) and an anchor:
+  command received, or PLAY start = the macro's channel actually starts playing (seen via OSC; skipped after 10 s).
+- AUDIO: a sound file of the media folder (≤ 10 s, checked with ffprobe on save): `MIXER <clean>-<audio_layer> VOLUME v`, then
+  `PLAY <clean>-<audio_layer> "<file>"`. `casparcg.audio_layer` defaults to 30. Not preloaded, never stopped (plays to its end; the next AUDIO replaces it).
+- Old serial salvos (several rows of one code, rows with a delay / anchor) become macros `SALVO_<code>` when the config is read; `serial.udp_packets` → `udp_packets`.
 
 ## API (for gang control)
 

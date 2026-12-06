@@ -32,6 +32,7 @@ from .engine import Engine
 from .fsops import Conflict, FsError, Jobs, Roots
 from .growing import Growing
 from .serial_remote import SerialRemote
+from .macros import Macros
 from .media import Media
 from .osd import Osd
 from . import scenes as scenes_mod
@@ -136,6 +137,7 @@ class App:
         self.service = settings_mod.CasparService(self.cfg["casparcg"]["service"], lambda: self.caspar_pid())
         self.auth = Auth(self.cfg)
         self.ext = ExtControl(self)
+        self.macros = Macros(self)
         self.serial = SerialRemote(self)
         self.favorites = JsonStore(DATA / "favorites.json", list(self.cfg["browser"].get("favorites", [])))
         self.sessions = JsonStore(DATA / "sessions.json", {})
@@ -363,6 +365,18 @@ async def logout():
 
 
 # ---------------------------------------------------------------- external control (MCU / show controller)
+@api.api_route("/ext/v1/macro/{name}", methods=["GET", "POST"], response_class=PlainTextResponse)
+async def ext_macro(name: str, request: Request, key: str | None = None):
+    """Run a macro (backend/macros.py) -- registered before /ext/v1/{n}/{cmd}."""
+    ext = app_state.ext
+    try:
+        ext.check(client_ip(request), key or request.headers.get("x-api-key"))
+        ext.run_macro(name, f"http {client_ip(request)}")
+        return PlainTextResponse("OK\n")
+    except ExtError as e:
+        return PlainTextResponse(f"ERR {e}\n", status_code=e.status)
+
+
 @api.api_route("/ext/v1/{n}/{cmd}", methods=["GET", "POST"], response_class=PlainTextResponse)
 async def ext_cmd(n: int, cmd: str, request: Request, key: str | None = None):
     ext = app_state.ext
@@ -835,6 +849,10 @@ async def save_settings(b: SettingsSave, request: Request):
         for p in app_state.players:
             p.preload_sec = pre
         log.info("playlist preload time -> %.1f s (applied live)", pre)
+    # macros, UDP packets and the audio layer apply at once (read from cfg on every run)
+    app_state.cfg["macros"] = saved.get("macros") or []
+    app_state.cfg["udp_packets"] = saved.get("udp_packets") or []
+    app_state.cfg["casparcg"]["audio_layer"] = (saved.get("casparcg") or {}).get("audio_layer", 30)
     # serial remote: ports, protocols and channel assignment apply at once
     app_state.serial.apply(saved.get("serial") or {"ports": [], "protocols": []}, saved.get("channels") or [])
     log.info("settings saved (client %s); backend restart applies them", client_ip(request))
@@ -891,8 +909,8 @@ class UdpTest(BaseModel):
     data: str = ""
 
 
-@api.post("/api/v1/serial/udp_test")
-async def serial_udp_test(b: UdpTest, request: Request):
+@api.post("/api/v1/udp/test")
+async def udp_test(b: UdpTest, request: Request):
     """Settings page [테스트 전송]: send a UDP packet definition as it is on the page (unsaved too)."""
     from . import udp_out
     try:
@@ -914,6 +932,32 @@ async def serial_test(b: SerialTest, request: Request):
     r = app_state.serial.test(b.protocol, b.code)
     log.warning("serial TEST %s %s by %s -> %s", b.protocol, b.code, client_ip(request), r)
     return {"ok": True, "ports": r}
+
+
+class MacroTest(BaseModel):
+    name: str
+
+
+@api.post("/api/v1/macro/test")
+async def macro_test(b: MacroTest, request: Request):
+    """Settings page [테스트]: run a saved macro now."""
+    try:
+        r = app_state.macros.run(b.name, f"TEST {client_ip(request)}")
+    except KeyError:
+        raise HTTPException(404, f"매크로 {b.name} 가 저장되어 있지 않습니다")
+    log.warning("macro TEST %s by %s -> %s", b.name, client_ip(request), r)
+    return {"ok": True, **r}
+
+
+@api.get("/api/v1/macro/audio_info")
+async def macro_audio_info(path: str):
+    """Settings page: is `path` usable for an audio row (media folder, audio only, <= 10 s)?"""
+    from . import macros as macros_mod
+    try:
+        d = await asyncio.to_thread(macros_mod.audio_check, app_state.cfg["casparcg"]["media_path"], path)
+        return {"ok": True, "duration": d}
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
 
 
 @api.get("/api/v1/caspar/config")

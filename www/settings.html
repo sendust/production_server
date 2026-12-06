@@ -84,6 +84,7 @@
   .udp-prev.bad { color: var(--bad); }
   .proto td.salvo-n { font-family: var(--mono); color: var(--cyan); text-align: center; white-space: nowrap; }
   input.bad, select.bad { border-color: var(--bad) !important; }
+  .proto.mac .trig { font-size: 12px; }
   .live-on { color: var(--ok); font-weight: 700; } .live-off { color: var(--dim); }
 </style>
 </head>
@@ -267,19 +268,31 @@
       <h3 class="sh">프로토콜</h3>
       <div id="ser-protos"></div>
       <div class="row-btns"><button class="ubtn sm" id="ser-proto-add">+ 프로토콜 추가</button></div>
-      <h3 class="sh">UDP 패킷 <span class="sub">프로토콜의 기능 목록에 "UDP — 이름" 으로 나타납니다 · 목적지는 IP 주소 (x.x.x.255 = 브로드캐스트)</span></h3>
-      <table class="tb" id="ser-udp"><thead><tr><th style="width:130px">이름</th><th style="width:150px">목적지 IP</th><th style="width:96px">포트</th>
-        <th style="width:90px">형식</th><th title="HEX: 01 02 FF (띄어쓰기 자유) · ASCII: 글자 그대로 (UTF-8), 이스케이프 \r \n \t \0 \\ \xNN">데이터</th>
-        <th style="width:60px" title="이 패킷을 쓰는 프로토콜 명령">사용</th><th style="width:150px"></th></tr></thead><tbody></tbody></table>
-      <div class="row-btns"><button class="ubtn sm" id="ser-udp-add">+ 패킷 추가</button>
-        <span class="dim">[테스트 전송] 은 저장하지 않은 지금 값으로 바로 보냅니다.</span></div>
       <h3 class="sh">수신 모니터 <span class="sub">리모트 버튼을 누르면 받은 바이트가 여기 보입니다 — 모르는 코드는 "+ 명령" 으로 프로토콜에 추가</span></h3>
       <table class="tb mono" id="ser-mon"><thead><tr><th style="width:110px">시각</th><th>포트</th><th>받은 바이트</th><th>코드 (순서 적용)</th><th>기능</th><th style="width:80px"></th></tr></thead><tbody></tbody></table>
       <p class="note">프레임 = 정해진 길이의 바이트(시작/끝 바이트, CRC 없음). 첫 바이트부터 timeout 안에 길이만큼 들어오면 한 프레임으로 보고,
         "바이트 순서"(예: <code>2 1</code> = 두 번째 바이트를 앞으로, 비우면 받은 순서)를 적용한 16진수 코드로 기능을 찾습니다.
-        기능은 그 포트를 고른 모든 재생 채널에서 실행됩니다. 같은 코드를 여러 줄에 적으면 <b>SALVO</b>: 그 기능들을 표 순서대로, 앞 기능이 끝나기를 기다리지 않고 곧바로 이어 실행합니다 (줄 오른쪽 ＋ = 같은 코드에 기능 추가).
-        줄마다 <b>지연 ms</b> 와 <b>기준</b> 을 정할 수 있습니다: <i>명령 수신</i> = 시리얼 명령을 받은 순간부터, <i>PLAY 시작</i> = 재생 채널이 실제로 재생을 시작한 순간부터
-        (CasparCG 보고로 확인, 10초 안에 시작하지 않으면 그 줄은 실행하지 않고 로그에 남깁니다). UDP 전송은 포트에 재생 채널이 여럿이어도 명령마다 한 번만 보냅니다. LOAD = CUE, PLAYLIST = Playlist play 체크 토글, ALTCM(대체광고)은 아직 동작하지 않습니다.</p>
+        재생 기능은 그 포트를 고른 모든 재생 채널에서 실행됩니다. 코드 하나에는 기능 하나만 둡니다: 여러 기능을 순서대로, 지연을 두고, UDP · 오디오와 함께 실행하려면
+        아래 <b>매크로</b> 를 만들고 기능에서 "MACRO — 이름" 을 고릅니다 (매크로는 자기 채널에서 동작). UDP 는 명령마다 한 번 보냅니다.
+        LOAD = CUE, PLAYLIST = Playlist play 체크 토글, CLIP = playlist n번 클립 재생, ALTCM(대체광고)은 아직 동작하지 않습니다.</p>
+    </div>
+  </section>
+  <section class="card" id="mac-card">
+    <h2>매크로 <span class="sub">명령 하나로 여러 동작 · 시리얼 · HTTP · OSC 로 실행 · "저장" 하면 바로 적용</span></h2>
+    <div class="body">
+      <div id="mac-list"></div>
+      <div class="row-btns"><button class="ubtn sm" id="mac-add">+ 매크로 추가</button></div>
+      <h3 class="sh">UDP 패킷 <span class="sub">매크로와 시리얼 명령의 기능 목록에 "UDP — 이름" 으로 나타납니다 · 목적지는 IP 주소 (x.x.x.255 = 브로드캐스트)</span></h3>
+      <table class="tb" id="ser-udp"><thead><tr><th style="width:130px">이름</th><th style="width:150px">목적지 IP</th><th style="width:96px">포트</th>
+        <th style="width:90px">형식</th><th title="HEX: 01 02 FF (띄어쓰기 자유) · ASCII: 글자 그대로 (UTF-8), 이스케이프 \r \n \t \0 \\ \xNN">데이터</th>
+        <th style="width:60px" title="이 패킷을 쓰는 시리얼 명령 / 매크로">사용</th><th style="width:150px"></th></tr></thead><tbody></tbody></table>
+      <div class="row-btns"><button class="ubtn sm" id="ser-udp-add">+ 패킷 추가</button>
+        <span class="dim">[테스트 전송] 은 저장하지 않은 지금 값으로 바로 보냅니다.</span></div>
+      <p class="note">매크로를 실행하면 모든 동작을 표 순서대로 곧바로 시작합니다. 앞 동작이 끝나기를 기다리지 않고, 동작마다 <b>기준</b> 시각에서 <b>지연 ms</b> 뒤에 실행합니다:
+        <i>명령 수신</i> = 트리거를 받은 순간, <i>PLAY 시작</i> = 매크로 채널이 실제로 재생을 시작한 순간 (CasparCG 보고로 확인, 10초 안에 시작하지 않으면 그 동작은 실행하지 않고 로그에 남깁니다).
+        실행 방법: 시리얼 프로토콜의 기능 "MACRO — 이름", <code>GET /ext/v1/macro/이름</code> (외부 제어의 API 키 · 허용 IP 적용, <code>?key=</code>), OSC <code>/sendust/macro/이름</code> (외부 제어 OSC 포트), 이 페이지의 [테스트].
+        <b>AUDIO</b> = media 폴더의 오디오 파일(10초 이하, 저장할 때 검사)을 매크로 채널의 clean 출력, "매크로 오디오 레이어"(CasparCG 연결 칸, 기본 30)에서 재생합니다.
+        영상 소리와 섞여 나가고, 끝까지 재생됩니다 (정지 · 미리 로드 없음, 다음 AUDIO 가 앞 소리를 바꿉니다). 볼륨 1 = 원래 크기.</p>
     </div>
   </section>
 </div>

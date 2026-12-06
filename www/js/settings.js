@@ -19,6 +19,7 @@ const GROUPS = {
     ["casparcg.osc_port", "OSC 수신 포트", "int"], ["casparcg.media_path", "media 경로", "text"],
     ["casparcg.template_path", "template 경로", "text"], ["casparcg.video_layer", "재생 레이어", "int"],
     ["casparcg.osd_route_layer", "OSD route 레이어", "int"], ["casparcg.osd_overlay_layer", "OSD 오버레이 레이어", "int"],
+    ["casparcg.audio_layer", "매크로 오디오 레이어 (재생 채널 clean 출력 · 저장 즉시 적용)", "int"],
     ["casparcg.config_path", "casparcg.config 경로", "text"], ["casparcg.service", "서비스 이름 (systemd)", "text"],
     ["casparcg.log_dir", "로그 폴더 (빈 값 = casparcg.config)", "text"]],
   "g-media": [["browser.lower_root", "브라우저 아래 판넬 시작 경로", "text"], ["shared_playlist_path", "공유 리스트 A~D 폴더", "text"],
@@ -188,14 +189,8 @@ function renderSerial() {
     for (const c of cfg.channels) if (c.serial === p.name) c.serial = "";
     renderSerial(); renderChannels(); markDirty();
   };
-  // protocols
-  const acts = Object.entries(st.actions).filter(([a]) => a !== "udp");
-  const pks = s.udp_packets ?? [];
-  const actVal = c => c.action === "udp" ? `udp:${c.packet ?? ""}` : c.action;
-  const rowKey = c => [actVal(c), c.delay_ms || 0, c.anchor || "cmd"].join("|");
-  const actOptions = c => acts.map(([a, l]) => opt(a, actVal(c), `${a.toUpperCase()} — ${l}`)).join("") +
-    (pks.length || c.action === "udp" ? `<optgroup label="UDP 패킷 전송">${pks.map(x => opt(`udp:${x.name}`, actVal(c), `UDP — ${x.name}  (${x.host}:${x.port})`)).join("")}
-      ${c.action === "udp" && !pks.some(x => x.name === c.packet) ? opt(actVal(c), actVal(c), `UDP — ${c.packet} (없는 패킷)`) : ""}</optgroup>` : "");
+  // protocols: one action per code (several actions, delays, audio = a macro)
+  const acts = Object.entries(st.actions).filter(([a]) => a !== "udp" && a !== "macro");
   $("#ser-protos").innerHTML = s.protocols.map((pr, i) => `<div class="proto" data-i="${i}">
     <div class="ph">
       <label>이름 <input type="text" data-r="name" value="${esc(pr.name)}" style="width:180px"></label>
@@ -206,22 +201,15 @@ function renderSerial() {
       <span class="dim">사용 포트: ${esc(s.ports.filter(p => p.protocol === pr.name).map(p => p.name).join(", ") || "-")}</span>
       <button class="ibtn" data-rdel="${i}" title="이 프로토콜 삭제" ${s.ports.some(p => p.protocol === pr.name) ? "disabled" : ""}>✕</button>
     </div>
-    <table class="tb"><thead><tr><th style="width:150px">코드 (16진수)</th><th>기능 (재생 채널)</th>
-      <th style="width:100px" title="기준 시각부터 이만큼 뒤에 실행 (ms, 0 = 바로)">지연 ms</th>
-      <th style="width:120px" title="명령 수신: 시리얼 명령을 받은 순간부터 &#10;PLAY 시작: 재생 채널이 실제로 재생을 시작한 순간부터 (CasparCG OSC 로 확인, ${10}초 안에 시작하지 않으면 실행 안 함)">기준</th>
-      <th style="width:90px" title="같은 코드를 여러 줄에 적으면 SALVO: 그 기능들을 표 순서대로, 앞 기능을 기다리지 않고 바로 이어 실행">SALVO</th><th style="width:150px"></th></tr></thead><tbody>
+    <table class="tb"><thead><tr><th style="width:150px">코드 (16진수)</th><th>기능</th><th style="width:110px">값</th><th style="width:110px"></th></tr></thead><tbody>
     ${(pr.commands || []).map((c, k) => {
-      const same = pr.commands.filter(x => x.code === c.code);
-      const step = same.indexOf(c) + 1, twice = same.filter(x => rowKey(x) === rowKey(c)).length > 1;
-      const nopk = c.action === "udp" && !pks.some(x => x.name === c.packet);
-      return `<tr data-k="${k}"${same.length > 1 ? ' class="salvo"' : ""}>
-      <td><input type="text" class="code ${codeOk(c.code, pr.length) ? "" : "bad"}" data-c="code" value="${esc(c.code)}" placeholder="${"00".repeat(pr.length)}"></td>
-      <td><select data-c="action" class="${twice || nopk ? "bad" : ""}" title="${twice ? "같은 코드에 같은 기능이 두 번 있습니다" : nopk ? "없는 UDP 패킷입니다" : ""}">${actOptions(c)}</select></td>
-      <td><input type="number" data-c="delay_ms" min="0" max="600000" step="1" value="${c.delay_ms || 0}" style="width:90px"></td>
-      <td><select data-c="anchor">${Object.entries(st.anchors || { cmd: "명령 수신", play: "PLAY 시작" }).map(([a, l]) => opt(a, c.anchor || "cmd", l)).join("")}</select></td>
-      <td class="salvo-n">${same.length > 1 && c.code ? `<b>${step}</b> / ${same.length}` : ""}</td>
-      <td style="white-space:nowrap"><button class="ubtn sm" data-ctest="${k}" title="이 코드를 받은 것처럼 실행 (저장된 설정 기준, 이 프로토콜을 쓰는 포트의 재생 채널에서 실제로 동작)" ${codeOk(c.code, pr.length) ? "" : "disabled"}>테스트</button>
-        <button class="ibtn" data-cmore="${k}" title="같은 코드에 기능 하나 더 (SALVO: 이 줄 다음에 실행)" ${codeOk(c.code, pr.length) ? "" : "disabled"}>＋</button>
+      const twice = c.code && pr.commands.filter(x => x.code === c.code).length > 1;
+      const miss = missingRef(c);
+      return `<tr data-k="${k}">
+      <td><input type="text" class="code ${codeOk(c.code, pr.length) && !twice ? "" : "bad"}" data-c="code" value="${esc(c.code)}" placeholder="${"00".repeat(pr.length)}" title="${twice ? "같은 코드가 두 번 있습니다 — 여러 기능은 매크로로 묶으세요" : ""}"></td>
+      <td><select data-c="action" class="${miss ? "bad" : ""}" title="${esc(miss)}">${actionOptions(c, acts, true)}</select></td>
+      <td>${c.action === "clip" ? `<input type="number" data-c="clip" min="1" step="1" value="${c.clip ?? 1}" style="width:70px" title="playlist 몇 번째 클립 (PAUSE 줄은 세지 않음)"> 번` : ""}</td>
+      <td style="white-space:nowrap"><button class="ubtn sm" data-ctest="${k}" title="이 코드를 받은 것처럼 실행 (저장된 설정 기준, 실제로 동작)" ${codeOk(c.code, pr.length) ? "" : "disabled"}>테스트</button>
         <button class="ibtn" data-cdel="${k}" title="이 명령 삭제">✕</button></td></tr>`;
     }).join("")}
     </tbody></table>
@@ -241,22 +229,12 @@ function renderSerial() {
     const pr = s.protocols[Number(el.closest(".proto").dataset.i)], c = pr.commands[Number(el.closest("tr").dataset.k)];
     const f = el.dataset.c;
     if (f === "code") c.code = el.value.replace(/\s+/g, "").toLowerCase();
-    else if (f === "delay_ms") c.delay_ms = Math.max(0, Math.round(Number(el.value) || 0));
-    else if (f === "action" && el.value.startsWith("udp:")) { c.action = "udp"; c.packet = el.value.slice(4); }
-    else { c[f] = el.value; if (f === "action") delete c.packet; }
+    else if (f === "clip") c.clip = Math.max(1, Math.round(Number(el.value) || 1));
+    else if (f === "action") setAction(c, el.value);
     renderSerial(); markDirty();
   };
   for (const b of $$("#ser-protos [data-cdel]")) b.onclick = () => {
     s.protocols[Number(b.closest(".proto").dataset.i)].commands.splice(Number(b.dataset.cdel), 1); renderSerial(); markDirty();
-  };
-  for (const b of $$("#ser-protos [data-cmore]")) b.onclick = () => {
-    const pr = s.protocols[Number(b.closest(".proto").dataset.i)], k = Number(b.dataset.cmore);
-    let end = k;   // after the last row of this code's salvo that follows this row
-    while (end + 1 < pr.commands.length && pr.commands[end + 1].code === pr.commands[k].code) end++;
-    const used = new Set(pr.commands.filter(x => x.code === pr.commands[k].code).map(actVal));
-    const pick = acts.map(([a]) => a).concat(pks.map(x => `udp:${x.name}`)).find(a => !used.has(a)) || "play";   // one not in this salvo yet
-    const row = pick.startsWith("udp:") ? { code: pr.commands[k].code, action: "udp", packet: pick.slice(4) } : { code: pr.commands[k].code, action: pick };
-    pr.commands.splice(end + 1, 0, row); renderSerial(); markDirty();
   };
   for (const b of $$("#ser-protos [data-ctest]")) b.onclick = () => testCode(s.protocols[Number(b.closest(".proto").dataset.i)], Number(b.dataset.ctest));
   for (const b of $$("#ser-protos [data-cadd]")) b.onclick = () => {
@@ -264,6 +242,7 @@ function renderSerial() {
     (pr.commands ??= []).push({ code: "", action: "play" }); renderSerial(); markDirty();
   };
   for (const b of $$("#ser-protos [data-rdel]")) b.onclick = () => { s.protocols.splice(Number(b.dataset.rdel), 1); renderSerial(); markDirty(); };
+  renderMacros();
   renderUdp();
   renderSerialMonitor();
   const perm = st.ports.find(p => /Permission denied/.test(p.error));
@@ -275,19 +254,21 @@ function renderSerial() {
 async function testCode(pr, k) {
   const code = pr.commands[k].code;
   const savedPr = base.serial?.protocols?.find(x => x.name === pr.name);
-  const savedRows = (savedPr?.commands || []).filter(c => c.code === code);
+  const row = (savedPr?.commands || []).find(c => c.code === code);
   const ports = serStat.ports.filter(p => p.protocol === pr.name);
   const chans = cfg.channels.filter(c => ports.some(p => p.name === c.serial)).map(c => c.name);
   const unsaved = JSON.stringify(cfg.serial) !== JSON.stringify(base.serial);
-  if (!savedRows.length) return toast(`코드 ${code} 는 아직 저장되지 않았습니다 — 저장한 뒤 테스트하세요`, 3000);
+  if (!row) return toast(`코드 ${code} 는 아직 저장되지 않았습니다 — 저장한 뒤 테스트하세요`, 3000);
   if (!ports.length) return toast(`프로토콜 ${pr.name} 을 쓰는 (열린) 포트가 없습니다`, 3000);
+  const mac = row.action === "macro" ? base.macros?.find(m => m.name === row.macro) : null;
+  const where = mac ? (mac.channel ? ` 매크로 채널 ${cfg.channels[mac.channel - 1]?.name ?? mac.channel} 에서 실제로 동작합니다 (송출 중이면 화면에 나갑니다).` : " 매크로에 재생 채널이 없습니다.")
+    : row.action === "udp" ? " UDP 패킷이 실제로 나갑니다."
+    : chans.length ? ` 재생 채널 ${chans.join(", ")} 에서 실제로 동작합니다 (송출 중이면 화면에 나갑니다).` : " 이 포트를 쓰는 재생 채널이 없어 동작하지 않습니다.";
   const ok = await ask({
-    title: `코드 ${code} 테스트`, ok: "실행", danger: !!chans.length,
-    message: `${ports.map(p => p.name).join(", ")} 에서 이 코드를 받은 것처럼 실행합니다.` +
-      (chans.length ? ` 재생 채널 ${chans.join(", ")} 에서 실제로 동작합니다 (송출 중이면 화면에 나갑니다).` : ` 이 포트를 쓰는 재생 채널이 없어 재생 기능은 동작하지 않습니다${savedRows.some(c => c.action === "udp") ? " (UDP 는 나갑니다)" : ""}.`) +
+    title: `코드 ${code} 테스트`, ok: "실행", danger: true,
+    message: `${ports.map(p => p.name).join(", ")} 에서 이 코드를 받은 것처럼 실행합니다.${where}` +
       (unsaved ? " 시리얼 설정에 저장하지 않은 변경이 있습니다: 저장된 설정으로 실행합니다." : ""),
-    list: savedRows.map((c, i) => `${i + 1}. ${c.action === "udp" ? `UDP ${c.packet}` : c.action.toUpperCase()}` +
-      `${c.delay_ms ? ` · +${c.delay_ms} ms` : ""}${c.anchor === "play" ? " (PLAY 시작 기준)" : ""}`),
+    list: mac ? macroLines(mac) : [actLabel(row)],
   });
   if (!ok) return;
   try {
@@ -297,7 +278,155 @@ async function testCode(pr, k) {
   } catch (e) { toast(`테스트 실패: ${e.message}`, 4000); }
 }
 
-// ---- UDP packets (serial.udp_packets): mirrors backend/udp_out.py payload() for the preview ----
+// ---- actions shared by serial commands and macro rows -----------------------------------------
+const actVal = r => r.action === "udp" ? `udp:${r.packet ?? ""}` : r.action === "macro" ? `macro:${r.macro ?? ""}` : r.action;
+function actionOptions(r, acts, withMacros) {
+  const pks = cfg.udp_packets ?? [], macs = cfg.macros ?? [], v = actVal(r);
+  let h = acts.map(([a, l]) => opt(a, v, `${a.toUpperCase()} — ${l}`)).join("");
+  if (withMacros && (macs.length || r.action === "macro"))
+    h += `<optgroup label="매크로 실행">${macs.map(m => opt(`macro:${m.name}`, v, `MACRO — ${m.name}  (${m.rows?.length ?? 0}개 동작)`)).join("")}
+      ${r.action === "macro" && !macs.some(m => m.name === r.macro) ? opt(v, v, `MACRO — ${r.macro} (없는 매크로)`) : ""}</optgroup>`;
+  if (pks.length || r.action === "udp")
+    h += `<optgroup label="UDP 패킷 전송">${pks.map(x => opt(`udp:${x.name}`, v, `UDP — ${x.name}  (${x.host}:${x.port})`)).join("")}
+      ${r.action === "udp" && !pks.some(x => x.name === r.packet) ? opt(v, v, `UDP — ${r.packet} (없는 패킷)`) : ""}</optgroup>`;
+  return h;
+}
+function setAction(r, val) {
+  for (const k of ["packet", "macro", "clip", "file", "volume"]) delete r[k];
+  if (val.startsWith("udp:")) { r.action = "udp"; r.packet = val.slice(4); }
+  else if (val.startsWith("macro:")) { r.action = "macro"; r.macro = val.slice(6); }
+  else {
+    r.action = val;
+    if (val === "clip") r.clip = 1;
+    if (val === "audio") { r.file = ""; r.volume = 1; }
+  }
+}
+function missingRef(r) {
+  if (r.action === "udp" && !(cfg.udp_packets ?? []).some(x => x.name === r.packet)) return "없는 UDP 패킷입니다";
+  if (r.action === "macro" && !(cfg.macros ?? []).some(m => m.name === r.macro)) return "없는 매크로입니다";
+  return "";
+}
+function actLabel(r) {
+  const a = r.action === "udp" ? `UDP ${r.packet}` : r.action === "macro" ? `MACRO ${r.macro}` : r.action === "clip" ? `${r.clip}번 클립 재생`
+    : r.action === "audio" ? `AUDIO ${r.file} (볼륨 ${r.volume ?? 1})` : r.action.toUpperCase();
+  return a + (r.delay_ms ? ` · +${r.delay_ms} ms` : "") + (r.anchor === "play" ? " (PLAY 시작 기준)" : "");
+}
+const macroLines = m => (m.rows || []).map((r, i) => `${i + 1}. ${actLabel(r)}`);
+
+// ---- macros --------------------------------------------------------------------------------
+const audioInfo = {};   // file -> {ok, duration, error} | "pending"
+function audioState(f) {
+  if (!f) return '<span class="bad">파일을 정하세요</span>';
+  const x = audioInfo[f];
+  if (x === undefined) {
+    audioInfo[f] = "pending";
+    api(`macro/audio_info?path=${encodeURIComponent(f)}`).then(r => { audioInfo[f] = r; renderMacros(); })
+      .catch(e => { audioInfo[f] = { ok: false, error: e.message }; renderMacros(); });
+  }
+  if (!x || x === "pending") return '<span class="dim">확인 중…</span>';
+  return x.ok ? `<span class="ok">${x.duration.toFixed(2)}초</span>` : `<span class="bad">${esc(x.error)}</span>`;
+}
+const serialRefs = (key, name) => (cfg.serial?.protocols ?? []).flatMap(pr => (pr.commands || [])
+  .filter(c => c.action === key && c[key === "udp" ? "packet" : "macro"] === name).map(c => `시리얼 ${pr.name} ${c.code}`));
+function renderMacros() {
+  const macs = (cfg.macros ??= []), mv = serStat.macros || {};
+  const acts = Object.entries(mv.actions || {}).filter(([a]) => a !== "udp");
+  const anchors = Object.entries(mv.anchors || { cmd: "명령 수신", play: "PLAY 시작" });
+  const nameOk = n => /^[A-Za-z0-9_.\-]{1,40}$/.test(n || "");
+  $("#mac-list").innerHTML = macs.map((m, i) => {
+    const refs = serialRefs("macro", m.name), dup = macs.filter(x => x.name === m.name).length > 1;
+    const chName = m.channel ? cfg.channels[m.channel - 1]?.name : null;
+    return `<div class="proto mac" data-i="${i}">
+    <div class="ph">
+      <label>이름 <input type="text" data-mh="name" value="${esc(m.name)}" class="mono ${nameOk(m.name) && !dup ? "" : "bad"}" style="width:170px" title="영문, 숫자, _ . - (HTTP / OSC 주소에 쓰입니다)"></label>
+      <label title="재생 · 클립 · 오디오 동작과 PLAY 시작 기준이 이 채널에서 동작합니다">채널 <select data-mh="channel">
+        <option value="">없음 (UDP 만)</option>${cfg.channels.map((c, k) => opt(k + 1, m.channel ?? "", c.name || `PLAY ${k + 1}`)).join("")}</select></label>
+      <span class="sp" style="flex:1"></span>
+      <span class="dim mono trig" title="외부에서 실행하는 주소 (외부 제어 · gang 의 API 키 / 허용 IP 적용)">HTTP /ext/v1/macro/${esc(m.name)} · OSC /sendust/macro/${esc(m.name)}</span>
+      <span class="dim" title="${esc(refs.join("\n"))}">${refs.length ? `시리얼 ${refs.length}곳` : ""}</span>
+      <button class="ubtn sm" data-mtest="${i}" title="저장된 이 매크로를 지금 실행 (실제로 동작)">테스트</button>
+      <button class="ibtn" data-mdel="${i}" title="${refs.length ? "시리얼 명령에서 쓰는 중이라 지울 수 없습니다" : "이 매크로 삭제"}" ${refs.length ? "disabled" : ""}>✕</button>
+    </div>
+    <table class="tb"><thead><tr><th style="width:36px">#</th><th style="width:300px">동작</th><th>값</th>
+      <th style="width:100px" title="기준 시각부터 이만큼 뒤에 실행 (ms, 0 = 바로)">지연 ms</th>
+      <th style="width:140px" title="명령 수신: 트리거를 받은 순간부터&#10;PLAY 시작: 매크로 채널이 실제로 재생을 시작한 순간부터 (CasparCG OSC 로 확인, 10초 안에 시작하지 않으면 실행 안 함)">기준</th>
+      <th style="width:110px"></th></tr></thead><tbody>
+    ${(m.rows || []).map((r, k) => {
+      const miss = missingRef(r), needCh = !m.channel && (r.action !== "udp" || r.anchor === "play");
+      let val = "";
+      if (r.action === "clip") val = `<input type="number" data-m="clip" min="1" step="1" value="${r.clip ?? 1}" style="width:70px"> 번 클립`;
+      else if (r.action === "audio") val = `<input type="text" data-m="file" value="${esc(r.file || "")}" class="mono ${audioInfo[r.file]?.ok === false || !r.file ? "bad" : ""}" placeholder="폴더/파일.wav (media 폴더 기준)" style="width:260px">
+        <label class="dim" title="0~${mv.volume_max ?? 2} (1 = 원래 크기)">볼륨 <input type="number" data-m="volume" min="0" max="${mv.volume_max ?? 2}" step="0.05" value="${r.volume ?? 1}" style="width:70px"></label>
+        <div class="udp-prev">${audioState(r.file)}</div>`;
+      return `<tr data-k="${k}">
+      <td class="salvo-n">${k + 1}</td>
+      <td><select data-m="action" class="${miss || needCh ? "bad" : ""}" title="${esc(miss || (needCh ? "채널이 필요합니다" : ""))}">${actionOptions(r, acts, false)}</select></td>
+      <td>${val}</td>
+      <td><input type="number" data-m="delay_ms" min="0" max="600000" step="1" value="${r.delay_ms || 0}" style="width:90px"></td>
+      <td><select data-m="anchor">${anchors.map(([a, l]) => opt(a, r.anchor || "cmd", l)).join("")}</select></td>
+      <td style="white-space:nowrap"><button class="ibtn" data-mup="${k}" title="위로" ${k ? "" : "disabled"}>↑</button>
+        <button class="ibtn" data-mdown="${k}" title="아래로" ${k < m.rows.length - 1 ? "" : "disabled"}>↓</button>
+        <button class="ibtn" data-mrdel="${k}" title="이 동작 삭제">✕</button></td></tr>`;
+    }).join("")}
+    </tbody></table>
+    <div class="row-btns"><button class="ubtn sm" data-madd="${i}">+ 동작 추가</button></div></div>`;
+  }).join("") || '<div class="dim">매크로가 없습니다</div>';
+  const macOf = el => macs[Number(el.closest(".mac").dataset.i)];
+  for (const el of $$("#mac-list [data-mh]")) el.onchange = () => {
+    const m = macOf(el);
+    if (el.dataset.mh === "name") {
+      const v = el.value.trim();
+      if (!v || macs.some(x => x !== m && x.name === v)) { toast("매크로 이름이 비었거나 이미 있습니다"); return renderSerial(); }
+      for (const pr of cfg.serial?.protocols ?? []) for (const c of pr.commands || []) if (c.action === "macro" && c.macro === m.name) c.macro = v;
+      m.name = v;
+    } else m.channel = el.value ? Number(el.value) : null;
+    renderSerial(); markDirty();
+  };
+  for (const el of $$("#mac-list [data-m]")) el.onchange = () => {
+    const r = macOf(el).rows[Number(el.closest("tr").dataset.k)], f = el.dataset.m;
+    if (f === "action") setAction(r, el.value);
+    else if (f === "clip") r.clip = Math.max(1, Math.round(Number(el.value) || 1));
+    else if (f === "delay_ms") r.delay_ms = Math.max(0, Math.round(Number(el.value) || 0));
+    else if (f === "volume") r.volume = Math.max(0, Number(el.value) || 0);
+    else if (f === "file") r.file = el.value.trim().replace(/^\/+/, "");
+    else r[f] = el.value;
+    renderSerial(); markDirty();
+  };
+  const move = (el, d) => { const rows = macOf(el).rows, k = Number(el.closest("tr").dataset.k); [rows[k], rows[k + d]] = [rows[k + d], rows[k]]; renderSerial(); markDirty(); };
+  for (const b of $$("#mac-list [data-mup]")) b.onclick = () => move(b, -1);
+  for (const b of $$("#mac-list [data-mdown]")) b.onclick = () => move(b, 1);
+  for (const b of $$("#mac-list [data-mrdel]")) b.onclick = () => { macOf(b).rows.splice(Number(b.dataset.mrdel), 1); renderSerial(); markDirty(); };
+  for (const b of $$("#mac-list [data-madd]")) b.onclick = () => {
+    (macOf(b).rows ??= []).push({ action: "udp", packet: cfg.udp_packets?.[0]?.name ?? "", delay_ms: 0, anchor: "play" });
+    if (!cfg.udp_packets?.length) setAction(macOf(b).rows.at(-1), "audio");
+    renderSerial(); markDirty();
+  };
+  for (const b of $$("#mac-list [data-mdel]")) b.onclick = () => { macs.splice(Number(b.dataset.mdel), 1); renderSerial(); markDirty(); };
+  for (const b of $$("#mac-list [data-mtest]")) b.onclick = () => testMacro(macs[Number(b.dataset.mtest)].name);
+}
+async function testMacro(name) {
+  const m = base.macros?.find(x => x.name === name);
+  if (!m) return toast(`매크로 ${name} 는 아직 저장되지 않았습니다 — 저장한 뒤 테스트하세요`, 3000);
+  const unsaved = JSON.stringify([cfg.macros, cfg.udp_packets]) !== JSON.stringify([base.macros, base.udp_packets]);
+  const ch = m.channel ? (cfg.channels[m.channel - 1]?.name ?? `채널 ${m.channel}`) : null;
+  const ok = await ask({
+    title: `매크로 ${name} 테스트`, ok: "실행", danger: true,
+    message: (ch ? `${ch} 에서 실제로 동작합니다 (송출 중이면 화면과 소리가 나갑니다).` : "재생 채널이 없는 매크로입니다 (UDP 만 나갑니다).") +
+      (unsaved ? " 매크로에 저장하지 않은 변경이 있습니다: 저장된 설정으로 실행합니다." : ""),
+    list: macroLines(m),
+  });
+  if (!ok) return;
+  try { const r = await api("macro/test", { name }); toast(`매크로 ${name} 실행 → ${r.channel || "채널 없음"}`, 2500); }
+  catch (e) { toast(`테스트 실패: ${e.message}`, 4000); }
+}
+$("#mac-add").onclick = () => {
+  const macs = (cfg.macros ??= []);
+  let n = 1; while (macs.some(m => m.name === `MACRO${n}`)) n++;
+  macs.push({ name: `MACRO${n}`, channel: cfg.channels.length ? 1 : null, rows: [{ action: "clip", clip: 1, delay_ms: 0, anchor: "cmd" }] });
+  renderSerial(); markDirty();
+};
+
+// ---- UDP packets (udp_packets): mirrors backend/udp_out.py payload() for the preview ----
 function udpBytes(fmt, data) {
   data = data || "";
   if (fmt === "hex") {
@@ -321,8 +450,8 @@ function udpBytes(fmt, data) {
 }
 const ipOk = h => /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(h || "") || (/:/.test(h || "") && /^[0-9a-f:.]+$/i.test(h));
 function renderUdp() {
-  const s = ser(), pks = (s.udp_packets ??= []);
-  const refs = name => s.protocols.flatMap(pr => (pr.commands || []).filter(c => c.action === "udp" && c.packet === name).map(c => `${pr.name} ${c.code}`));
+  const pks = (cfg.udp_packets ??= []);
+  const refs = name => serialRefs("udp", name).concat((cfg.macros ?? []).flatMap(m => (m.rows || []).some(r => r.action === "udp" && r.packet === name) ? [`매크로 ${m.name}`] : []));
   $("#ser-udp tbody").innerHTML = pks.map((x, i) => {
     let prev, bad = "";
     try { const b = udpBytes(x.format || "hex", x.data); prev = `${b.length} B · ${b.slice(0, 24).map(v => v.toString(16).padStart(2, "0")).join(" ")}${b.length > 24 ? " …" : ""}`; }
@@ -337,14 +466,15 @@ function renderUdp() {
         <div class="udp-prev ${bad}">${esc(prev)}</div></td>
       <td class="dim" title="${esc(used.join("\n"))}">${used.length ? `${used.length}곳` : "-"}</td>
       <td style="white-space:nowrap"><button class="ubtn sm" data-utest="${i}" ${bad || !ipOk(x.host) ? "disabled" : ""}>테스트 전송</button>
-        <button class="ibtn" data-udel="${i}" title="${used.length ? "프로토콜에서 쓰는 중이라 지울 수 없습니다" : "이 패킷 삭제"}" ${used.length ? "disabled" : ""}>✕</button></td></tr>`;
+        <button class="ibtn" data-udel="${i}" title="${used.length ? "시리얼 명령 / 매크로에서 쓰는 중이라 지울 수 없습니다" : "이 패킷 삭제"}" ${used.length ? "disabled" : ""}>✕</button></td></tr>`;
   }).join("") || '<tr><td colspan="7" class="dim">UDP 패킷이 없습니다</td></tr>';
   for (const el of $$("#ser-udp [data-u]")) el.onchange = () => {
     const x = pks[Number(el.closest("tr").dataset.i)], k = el.dataset.u;
     const v = k === "port" ? Math.round(Number(el.value)) : k === "data" ? el.value : el.value.trim();
     if (k === "name") {   // keep protocol rows pointing at the renamed packet
       if (!v || pks.some(y => y !== x && y.name === v)) { toast("패킷 이름이 비었거나 이미 있습니다"); return renderSerial(); }
-      for (const pr of s.protocols) for (const c of pr.commands || []) if (c.action === "udp" && c.packet === x.name) c.packet = v;
+      for (const pr of cfg.serial?.protocols ?? []) for (const c of pr.commands || []) if (c.action === "udp" && c.packet === x.name) c.packet = v;
+      for (const m of cfg.macros ?? []) for (const r of m.rows || []) if (r.action === "udp" && r.packet === x.name) r.packet = v;
     }
     x[k] = v;
     renderSerial(); markDirty();
@@ -353,13 +483,13 @@ function renderUdp() {
   for (const b of $$("#ser-udp [data-utest]")) b.onclick = async () => {
     const x = pks[Number(b.dataset.utest)];
     b.disabled = true;
-    try { const r = await api("serial/udp_test", x); toast(`UDP ${x.name} → ${x.host}:${x.port} ${r.bytes} bytes 보냄`, 2000); }
+    try { const r = await api("udp/test", x); toast(`UDP ${x.name} → ${x.host}:${x.port} ${r.bytes} bytes 보냄`, 2000); }
     catch (e) { toast(`전송 실패: ${e.message}`, 4000); }
     finally { b.disabled = false; }
   };
 }
 $("#ser-udp-add").onclick = () => {
-  const pks = (ser().udp_packets ??= []);
+  const pks = (cfg.udp_packets ??= []);
   let n = 1; while (pks.some(x => x.name === `UDP${n}`)) n++;
   pks.push({ name: `UDP${n}`, host: "", port: 5000, format: "hex", data: "" });
   renderSerial(); markDirty();
@@ -401,7 +531,7 @@ async function pollSerial() {
     const changed = JSON.stringify([r.ports, r.devices]) !== JSON.stringify([serStat.ports, serStat.devices]);
     const mon = JSON.stringify(r.recent) !== JSON.stringify(serStat.recent);
     serStat = r;
-    const typing = document.activeElement?.closest?.("#ser-card");
+    const typing = document.activeElement?.closest?.("#ser-card, #mac-card");
     if (cfg && changed && !typing) renderSerial(); else if (cfg && mon) renderSerialMonitor();
   } catch { /* backend restarting */ }
 }
