@@ -79,6 +79,9 @@
   .proto select.bad { border-color: var(--bad); color: var(--bad); }
   .proto tr.salvo td { background: #19d3e60f; }
   .proto tr.salvo td:first-child { box-shadow: inset 3px 0 0 var(--cyan); }
+  #ser-udp input[data-u="data"] { width: 100%; }
+  .udp-prev { font: 12px var(--mono); color: var(--dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 520px; }
+  .udp-prev.bad { color: var(--bad); }
   .proto td.salvo-n { font-family: var(--mono); color: var(--cyan); text-align: center; white-space: nowrap; }
   input.bad, select.bad { border-color: var(--bad) !important; }
   .live-on { color: var(--ok); font-weight: 700; } .live-off { color: var(--dim); }
@@ -264,11 +267,19 @@
       <h3 class="sh">프로토콜</h3>
       <div id="ser-protos"></div>
       <div class="row-btns"><button class="ubtn sm" id="ser-proto-add">+ 프로토콜 추가</button></div>
+      <h3 class="sh">UDP 패킷 <span class="sub">프로토콜의 기능 목록에 "UDP — 이름" 으로 나타납니다 · 목적지는 IP 주소 (x.x.x.255 = 브로드캐스트)</span></h3>
+      <table class="tb" id="ser-udp"><thead><tr><th style="width:130px">이름</th><th style="width:150px">목적지 IP</th><th style="width:96px">포트</th>
+        <th style="width:90px">형식</th><th title="HEX: 01 02 FF (띄어쓰기 자유) · ASCII: 글자 그대로 (UTF-8), 이스케이프 \r \n \t \0 \\ \xNN">데이터</th>
+        <th style="width:60px" title="이 패킷을 쓰는 프로토콜 명령">사용</th><th style="width:150px"></th></tr></thead><tbody></tbody></table>
+      <div class="row-btns"><button class="ubtn sm" id="ser-udp-add">+ 패킷 추가</button>
+        <span class="dim">[테스트 전송] 은 저장하지 않은 지금 값으로 바로 보냅니다.</span></div>
       <h3 class="sh">수신 모니터 <span class="sub">리모트 버튼을 누르면 받은 바이트가 여기 보입니다 — 모르는 코드는 "+ 명령" 으로 프로토콜에 추가</span></h3>
       <table class="tb mono" id="ser-mon"><thead><tr><th style="width:110px">시각</th><th>포트</th><th>받은 바이트</th><th>코드 (순서 적용)</th><th>기능</th><th style="width:80px"></th></tr></thead><tbody></tbody></table>
       <p class="note">프레임 = 정해진 길이의 바이트(시작/끝 바이트, CRC 없음). 첫 바이트부터 timeout 안에 길이만큼 들어오면 한 프레임으로 보고,
         "바이트 순서"(예: <code>2 1</code> = 두 번째 바이트를 앞으로, 비우면 받은 순서)를 적용한 16진수 코드로 기능을 찾습니다.
-        기능은 그 포트를 고른 모든 재생 채널에서 실행됩니다. 같은 코드를 여러 줄에 적으면 <b>SALVO</b>: 그 기능들을 표 순서대로, 앞 기능이 끝나기를 기다리지 않고 곧바로 이어 실행합니다 (줄 오른쪽 ＋ = 같은 코드에 기능 추가). LOAD = CUE, PLAYLIST = Playlist play 체크 토글, ALTCM(대체광고)은 아직 동작하지 않습니다.</p>
+        기능은 그 포트를 고른 모든 재생 채널에서 실행됩니다. 같은 코드를 여러 줄에 적으면 <b>SALVO</b>: 그 기능들을 표 순서대로, 앞 기능이 끝나기를 기다리지 않고 곧바로 이어 실행합니다 (줄 오른쪽 ＋ = 같은 코드에 기능 추가).
+        줄마다 <b>지연 ms</b> 와 <b>기준</b> 을 정할 수 있습니다: <i>명령 수신</i> = 시리얼 명령을 받은 순간부터, <i>PLAY 시작</i> = 재생 채널이 실제로 재생을 시작한 순간부터
+        (CasparCG 보고로 확인, 10초 안에 시작하지 않으면 그 줄은 실행하지 않고 로그에 남깁니다). UDP 전송은 포트에 재생 채널이 여럿이어도 명령마다 한 번만 보냅니다. LOAD = CUE, PLAYLIST = Playlist play 체크 토글, ALTCM(대체광고)은 아직 동작하지 않습니다.</p>
     </div>
   </section>
 </div>

@@ -3,8 +3,17 @@
 Everything is defined in sendust_player.json (settings page):
 
   serial.ports      [{name, device, baud, bytesize, parity, stopbits, timeout_ms, protocol, enabled}]
-  serial.protocols  [{name, length, order, commands: [{code, action}]}]
+  serial.protocols  [{name, length, order, commands: [{code, action, delay_ms, anchor, packet}]}]
                     the same code on several rows = salvo: all its actions, in table order, at once
+  serial.udp_packets [{name, host, port, format, data}]   (backend/udp_out.py), action "udp" + packet
+
+Salvo timing: each row starts delay_ms (default 0) after its anchor, without waiting for the rows
+before it:
+  anchor "cmd"   the moment the serial command was received
+  anchor "play"  the moment the playback channel is seen actually playing after the command (OSC):
+                 a newly loaded clip running from its IN, or a paused clip resumed. Nothing within
+                 PLAY_WAIT_SEC = the row is skipped (logged). A UDP row is sent once per command, on
+                 the first assigned channel that starts (and with anchor "cmd" even with no channel).
   channels[n].serial  = a port name, "" = this playback channel takes no serial control
 
 A protocol is a fixed-length frame of `length` bytes with no start / end byte or checksum. The bytes are
@@ -27,14 +36,21 @@ import termios
 import time
 from collections import deque
 
+from . import udp_out
+
 log = logging.getLogger("serial")
 
 RETRY_SEC = 3.0
+PLAY_WAIT_SEC = 10.0   # anchor "play": give up when the channel has not started by then
+POLL_SEC = 0.002
+MAX_DELAY_MS = 600_000
+ANCHORS = {"cmd": "명령 수신", "play": "PLAY 시작"}
 ACTIONS = {   # action -> description (settings page)
     "play": "재생", "pause": "일시정지", "toggle": "재생/일시정지 전환", "load": "LOAD (= CUE, 선택/현재 클립 로드)",
     "prev": "PREV (이전 클립 로드, 일시정지 대기)", "next": "NEXT (다음 클립 로드, 일시정지 대기)",
     "top": "IN 으로", "eject": "EJECT", "playlist": "Playlist play 체크 토글", "altcm": "대체광고 (아직 구현 안 됨)",
     **{f"clip{n}": f"playlist {n}번 클립 재생" for n in range(1, 5)},
+    "udp": "UDP 패킷 전송",   # + "packet": a serial.udp_packets name
 }
 BAUDS = (1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400)
 _BAUD = {b: getattr(termios, f"B{b}") for b in BAUDS if hasattr(termios, f"B{b}")}
@@ -93,6 +109,7 @@ def validate(cfg: dict) -> list[str]:
         except ValueError as e:
             errs.append(f"프로토콜 {n}: {e}")
         codes = set()
+        pk_names = {x.get("name") for x in s.get("udp_packets") or []}
         for c in p.get("commands") or []:
             code = (c.get("code") or "").lower().replace(" ", "")
             try:
@@ -101,13 +118,34 @@ def validate(cfg: dict) -> list[str]:
             except ValueError:
                 errs.append(f"프로토콜 {n}: 코드 '{c.get('code')}' 는 {L} 바이트 16진수여야 합니다")
                 continue
-            # one code may carry several actions (salvo, run in table order); the same action twice is a mistake
-            if (code, c.get("action")) in codes:
-                errs.append(f"프로토콜 {n}: 코드 {code} 에 기능 '{c.get('action')}' 가 두 번 있습니다")
-            codes.add((code, c.get("action")))
+            # one code may carry several actions (salvo, run in table order); the same row twice is a mistake
+            key = (code, c.get("action"), c.get("packet") if c.get("action") == "udp" else None,
+                   c.get("delay_ms") or 0, c.get("anchor") or "cmd")
+            if key in codes:
+                errs.append(f"프로토콜 {n}: 코드 {code} 에 같은 기능 '{row_label(c)}' 가 두 번 있습니다")
+            codes.add(key)
+            d = c.get("delay_ms", 0)
+            if isinstance(d, bool) or not isinstance(d, (int, float)) or not 0 <= d <= MAX_DELAY_MS:
+                errs.append(f"프로토콜 {n}: 코드 {code} 의 지연 {d} 는 0~{MAX_DELAY_MS} ms")
+            if (c.get("anchor") or "cmd") not in ANCHORS:
+                errs.append(f"프로토콜 {n}: 코드 {code} 의 기준 '{c.get('anchor')}' 는 cmd 또는 play")
+            if c.get("action") == "udp" and c.get("packet") not in pk_names:
+                errs.append(f"프로토콜 {n}: 코드 {code} 의 UDP 패킷 '{c.get('packet')}' 이 없습니다")
             if c.get("action") not in ACTIONS:
                 errs.append(f"프로토콜 {n}: 코드 {code} 의 기능 '{c.get('action')}' 를 알 수 없습니다")
         protos[n] = p
+    pk_seen = set()
+    for i, pk in enumerate(s.get("udp_packets") or []):
+        n = pk.get("name") or ""
+        if not n:
+            errs.append(f"UDP 패킷 #{i + 1}: 이름이 없습니다")
+        elif n in pk_seen:
+            errs.append(f"UDP 패킷 이름 '{n}' 이 두 번 있습니다")
+        pk_seen.add(n)
+        try:
+            udp_out.check(pk)
+        except ValueError as e:
+            errs.append(f"UDP 패킷 {n}: {e}")
     ports = set()
     for i, p in enumerate(s.get("ports") or []):
         n = p.get("name") or ""
@@ -133,16 +171,74 @@ def validate(cfg: dict) -> list[str]:
     return errs
 
 
+def row_label(r: dict) -> str:
+    """'clip1', 'udp:GPI_ON +500ms', 'play PLAY+40ms' (receive monitor, logs)."""
+    a = r.get("action") or "?"
+    if a == "udp":
+        a = f"udp:{r.get('packet')}"
+    d, play = r.get("delay_ms") or 0, r.get("anchor") == "play"
+    if play:
+        a += f" PLAY+{d:g}ms"
+    elif d:
+        a += f" +{d:g}ms"
+    return a
+
+
+async def sleep_until(t: float):
+    while (left := t - time.monotonic()) > 0:
+        await asyncio.sleep(left)
+
+
+def play_snap(p) -> dict:
+    fg = p.fg()
+    return {"loaded": p.loaded, "playing": p.status() == "playing", "path": fg.get("path"), "pos": p.position()}
+
+
+def _started(p, snap: dict, t0: float) -> float | None:
+    """When p is seen playing because of the command (see wait_play), else None."""
+    if p.status() != "playing":
+        return None
+    now = time.monotonic()
+    age = p.engine.key_age(p.clean, p.layer, "time")
+    t_osc = now - age if age is not None else now   # when CasparCG reported that frame
+    ld = p.loaded
+    if ld is not snap["loaded"]:   # a new LOAD / PLAY: CasparCG must report the new producer
+        if p.fg().get("path") != snap["path"]:
+            return max(t_osc, t0)
+        # same file again: CasparCG keeps the path, so the restart shows as the position jumping back
+        # to the new IN (not merely being near it -- the old clip may itself be near its start)
+        pos, old = p.position(), snap["pos"]
+        near = lambda x: x is not None and ld["in"] <= x <= ld["in"] + p._src_fps() * 0.5
+        if not p._is_image() and near(pos) and (not near(old) or pos < old) \
+                and t_osc >= getattr(p, "_changed_at", 0):
+            return max(t_osc, t0)
+        return None
+    if not snap["playing"]:        # resumed
+        return max(t_osc, t0)
+    return None                    # was playing the same thing: wait for a load
+
+
+async def wait_play(snaps: list, t0: float) -> float | None:
+    """Monotonic time the first of the channels started playing after the command, or None."""
+    while snaps and time.monotonic() - t0 < PLAY_WAIT_SEC:
+        for p, snap in snaps:
+            t = _started(p, snap, t0)
+            if t is not None:
+                return t
+        await asyncio.sleep(POLL_SEC)
+    return None
+
+
 class Port:
     def __init__(self, mgr: "SerialRemote", pc: dict, proto: dict):
         self.mgr, self.pc, self.proto = mgr, pc, proto
         self.name = pc["name"]
         self.length = int(proto["length"])
         self.order = parse_order(proto.get("order", ""), self.length)
-        # code -> [action, ...]: several rows with the same code = a salvo, fired in table order
-        self.cmds: dict[str, list[str]] = {}
+        # code -> [row, ...]: several rows with the same code = a salvo, fired in table order
+        self.cmds: dict[str, list[dict]] = {}
         for c in proto.get("commands") or []:
-            self.cmds.setdefault((c["code"] or "").lower().replace(" ", ""), []).append(c["action"])
+            self.cmds.setdefault((c["code"] or "").lower().replace(" ", ""), []).append(c)
         self.timeout = float(pc.get("timeout_ms", 50)) / 1000
         self.fd = -1
         self.buf = bytearray()
@@ -236,10 +332,11 @@ class Port:
         self.frames += 1
         fr = bytes(raw[i] for i in self.order) if self.order else raw
         code = fr.hex()
-        actions = self.cmds.get(code) or []
-        self.mgr.monitor(self, raw, code, " + ".join(actions) or None)
-        if actions:
-            self.mgr.dispatch(self, code, actions)
+        t0 = time.monotonic()
+        rows = self.cmds.get(code) or []
+        self.mgr.monitor(self, raw, code, " + ".join(row_label(r) for r in rows) or None)
+        if rows:
+            self.mgr.dispatch(self, code, rows, t0)
 
     def view(self) -> dict:
         return {"name": self.name, "device": self.pc["device"], "open": self.fd >= 0, "error": self.error,
@@ -295,18 +392,73 @@ class SerialRemote:
     def monitor(self, port: Port, raw: bytes, code: str | None, action: str | None):
         self.recent.append({"t": time.time(), "port": port.name, "raw": raw.hex(" "), "code": code, "action": action})
 
-    def dispatch(self, port: Port, code: str, actions: list[str]):
-        """Salvo: every action of the code is started right away, in table order, without waiting for
+    def dispatch(self, port: Port, code: str, rows: list[dict], t0: float):
+        """Salvo: every row of the code is started right away, in table order, without waiting for
         the previous one to finish (each starts as soon as the one before it first yields -- its AMCP
-        command is queued in order on the same connection)."""
+        command is queued in order on the same connection). Rows with a delay / anchor "play" wait
+        on their own."""
         loop = asyncio.get_running_loop()
         players = self.players_of(port.name)
-        if len(actions) > 1 and players:
-            log.info("serial %s %s: salvo %s", port.name, code, " + ".join(actions))
-        for i, action in enumerate(actions):
-            tag = f"{code} {i + 1}/{len(actions)}" if len(actions) > 1 else code
+        if len(rows) > 1:
+            log.info("serial %s %s: salvo %s", port.name, code, " + ".join(row_label(r) for r in rows))
+        snaps = [(p, play_snap(p)) for p in players]   # before any row runs: "play" waits for a change from here
+        for i, row in enumerate(rows):
+            tag = f"{code} {i + 1}/{len(rows)}" if len(rows) > 1 else code
+            if row.get("action") == "udp":   # once per command, not per channel
+                loop.create_task(self._udp(port.name, tag, row, snaps, t0))
+                continue
+            for p, snap in snaps:
+                if (row.get("delay_ms") or 0) or row.get("anchor") == "play":
+                    loop.create_task(self._later(p, snap, port.name, tag, row, t0))
+                else:
+                    loop.create_task(self._run(p, port.name, tag, row["action"]))
+
+    async def _anchor(self, row: dict, snaps: list, t0: float, what: str, port: str, tag: str):
+        """Monotonic time the row's delay counts from, or None (anchor "play" and nothing started)."""
+        if row.get("anchor") != "play":
+            return t0
+        got = await wait_play(snaps, t0)
+        if got is None:
+            msg = (f"SERIAL {what} ({port} {tag}): {PLAY_WAIT_SEC:g}초 안에 PLAY 시작이 확인되지 않아 실행하지 않았습니다"
+                   if snaps else f"SERIAL {what} ({port} {tag}): 기준이 PLAY 시작인데 이 포트를 쓰는 재생 채널이 없습니다")
+            for p, _ in snaps:
+                p.logmsg(msg, "warning")
+            log.warning(msg)
+        return got
+
+    async def _later(self, p, snap, port: str, tag: str, row: dict, t0: float):
+        a = await self._anchor(row, [(p, snap)], t0, row_label(row), port, tag)
+        if a is None:
+            return
+        await sleep_until(a + (row.get("delay_ms") or 0) / 1000)
+        await self._run(p, port, tag, row["action"])
+
+    async def _udp(self, port: str, tag: str, row: dict, snaps: list, t0: float):
+        name = row.get("packet")
+        pk = next((x for x in self.app.cfg.get("serial", {}).get("udp_packets") or [] if x.get("name") == name), None)
+        players = [p for p, _ in snaps]
+        try:
+            if pk is None:
+                raise ValueError(f"UDP 패킷 '{name}' 이 없습니다")
+            data = udp_out.check(pk)
+            a = await self._anchor(row, snaps, t0, f"UDP {name}", port, tag)
+            if a is None:
+                return
+            d = (row.get("delay_ms") or 0) / 1000
+            await sleep_until(a + d)
+            n = udp_out.send(pk, data)
+            late = (time.monotonic() - a) * 1000
+            ref = "PLAY" if row.get("anchor") == "play" else "명령"
+            msg = (f"SERIAL UDP {name} → {pk['host']}:{pk['port']} {n} bytes "
+                   f"({ref} +{d * 1000:.0f} ms, 실제 +{late:.0f} ms) ({port} {tag})")
             for p in players:
-                loop.create_task(self._run(p, port.name, tag, action))
+                p.logmsg(msg)
+            log.info(msg)
+        except (OSError, ValueError) as e:
+            msg = f"SERIAL UDP {name} ({port} {tag}): 전송 실패: {e}"
+            for p in players:
+                p.logmsg(msg, "warning")
+            log.warning(msg)
 
     async def _run(self, p, port: str, code: str, action: str):
         try:
@@ -330,6 +482,24 @@ class SerialRemote:
         except Exception as e:  # one bad command must not stop the port
             log.warning("serial %s %s on %s: %s", port, action, p.name, e)
 
+    def test(self, protocol: str, code: str) -> list[dict]:
+        """Settings page [테스트]: run `code` as if every open port using `protocol` had received it
+        (saved settings, the same salvo / delay / anchor handling). Returns [{port, channels, actions}]."""
+        code = (code or "").lower().replace(" ", "")
+        out = []
+        for port in self.ports:
+            if port.proto.get("name") != protocol:
+                continue
+            rows = port.cmds.get(code) or []
+            self.monitor(port, b"", code, ("TEST " + " + ".join(row_label(r) for r in rows)) if rows else None)
+            if rows:
+                for p in self.players_of(port.name):
+                    p.logmsg(f"SERIAL TEST {port.name} {code}: {' + '.join(row_label(r) for r in rows)}")
+                self.dispatch(port, code, rows, time.monotonic())
+            out.append({"port": port.name, "channels": [p.name for p in self.players_of(port.name)],
+                        "actions": [row_label(r) for r in rows]})
+        return out
+
     def view(self) -> dict:
         return {"ports": [p.view() for p in self.ports], "recent": list(self.recent), "devices": list_devices(),
-                "actions": ACTIONS, "bauds": list(_BAUD), "user": pwd.getpwuid(os.getuid()).pw_name}
+                "actions": ACTIONS, "anchors": ANCHORS, "bauds": list(_BAUD), "user": pwd.getpwuid(os.getuid()).pw_name}

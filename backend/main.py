@@ -883,6 +883,39 @@ async def serial_status():
     return app_state.serial.view()
 
 
+class UdpTest(BaseModel):
+    name: str = ""
+    host: str
+    port: int
+    format: str = "hex"
+    data: str = ""
+
+
+@api.post("/api/v1/serial/udp_test")
+async def serial_udp_test(b: UdpTest, request: Request):
+    """Settings page [테스트 전송]: send a UDP packet definition as it is on the page (unsaved too)."""
+    from . import udp_out
+    try:
+        n = udp_out.send(b.model_dump())
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e))
+    log.info("UDP test %s -> %s:%d %d bytes (client %s)", b.name, b.host, b.port, n, client_ip(request))
+    return {"ok": True, "bytes": n}
+
+
+class SerialTest(BaseModel):
+    protocol: str
+    code: str
+
+
+@api.post("/api/v1/serial/test")
+async def serial_test(b: SerialTest, request: Request):
+    """Settings page [테스트]: run a protocol command as if received on the ports using that protocol."""
+    r = app_state.serial.test(b.protocol, b.code)
+    log.warning("serial TEST %s %s by %s -> %s", b.protocol, b.code, client_ip(request), r)
+    return {"ok": True, "ports": r}
+
+
 @api.get("/api/v1/caspar/config")
 async def caspar_config_get():
     """Whole casparcg.config as text (settings page: direct editor)."""
