@@ -46,7 +46,7 @@
   </div>
 
   <button class="ubtn" id="b-browser" title="미디어 브라우저 창">미디어 브라우저</button>
-  <button class="ubtn" id="b-settings" title="환경설정 (새 탭): 채널 구성, CasparCG 서비스, 전체 설정">환경설정</button>
+  <button class="ubtn" id="b-settings" title="환경설정 (새 창, 미디어 브라우저와 같은 크기): 채널 구성, CasparCG 서비스, 전체 설정">환경설정</button>
   <button class="ubtn hidden" id="b-user"></button>
   <hr>
   <label class="pwsel" title="LAYOUT: 런처 오른쪽 화면을 몇 칸으로 나눠 재생 창을 놓을지 (창 테두리 포함해 딱 맞춤).
@@ -128,10 +128,12 @@ function playRect(i) {
   return { x: L + (i % k) * (W + GAP), y: s.y, w: W, h: s.h };
 }
 const openPlay = (idx, i) => open(`sendust_player_${idx}`, `/player.html?ch=${idx}`, playRect(i));
-const openBrowser = () => { const s = scr(), L = areaLeft(); return open("sendust_browser", "/browser.html", { x: L, y: s.y, w: Math.min(1400, s.x + s.w - L), h: Math.round(s.h * 0.9) }); };
+// media browser and settings: same window rectangle right of the launcher
+const sideRect = () => { const s = scr(), L = areaLeft(); return { x: L, y: s.y, w: Math.min(1400, s.x + s.w - L), h: Math.round(s.h * 0.9) }; };
+const openBrowser = () => open("sendust_browser", "/browser.html", sideRect());
 
 $("#b-browser").onclick = openBrowser;
-$("#b-settings").onclick = () => window.open("/settings.html", "sendust_settings");   // a normal tab, not a popup
+$("#b-settings").onclick = () => open("sendust_settings", "/settings.html", sideRect());
 // user button (config user_button): {name} = window.location.name of this page, e.g. {hostname} -> "nagoya1".
 // No url (null / "") = no button.
 const locMacro = u => u.replace(/\{(\w+)\}/g, (m, k) => typeof window.location[k] === "string" ? window.location[k] : m);
