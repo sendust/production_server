@@ -200,11 +200,18 @@ function renderSerial() {
       <span class="dim">사용 포트: ${esc(s.ports.filter(p => p.protocol === pr.name).map(p => p.name).join(", ") || "-")}</span>
       <button class="ibtn" data-rdel="${i}" title="이 프로토콜 삭제" ${s.ports.some(p => p.protocol === pr.name) ? "disabled" : ""}>✕</button>
     </div>
-    <table class="tb"><thead><tr><th style="width:150px">코드 (16진수)</th><th>기능 (재생 채널)</th><th style="width:40px"></th></tr></thead><tbody>
-    ${(pr.commands || []).map((c, k) => `<tr data-k="${k}">
+    <table class="tb"><thead><tr><th style="width:150px">코드 (16진수)</th><th>기능 (재생 채널)</th>
+      <th style="width:90px" title="같은 코드를 여러 줄에 적으면 SALVO: 그 기능들을 표 순서대로, 앞 기능을 기다리지 않고 바로 이어 실행">SALVO</th><th style="width:76px"></th></tr></thead><tbody>
+    ${(pr.commands || []).map((c, k) => {
+      const same = pr.commands.filter(x => x.code === c.code);
+      const step = same.indexOf(c) + 1, twice = same.filter(x => x.action === c.action).length > 1;
+      return `<tr data-k="${k}"${same.length > 1 ? ' class="salvo"' : ""}>
       <td><input type="text" class="code ${codeOk(c.code, pr.length) ? "" : "bad"}" data-c="code" value="${esc(c.code)}" placeholder="${"00".repeat(pr.length)}"></td>
-      <td><select data-c="action">${acts.map(([a, l]) => opt(a, c.action, `${a.toUpperCase()} — ${l}`)).join("")}</select></td>
-      <td><button class="ibtn" data-cdel="${k}" title="이 명령 삭제">✕</button></td></tr>`).join("")}
+      <td><select data-c="action" class="${twice ? "bad" : ""}" title="${twice ? "같은 코드에 같은 기능이 두 번 있습니다" : ""}">${acts.map(([a, l]) => opt(a, c.action, `${a.toUpperCase()} — ${l}`)).join("")}</select></td>
+      <td class="salvo-n">${same.length > 1 && c.code ? `<b>${step}</b> / ${same.length}` : ""}</td>
+      <td style="white-space:nowrap"><button class="ibtn" data-cmore="${k}" title="같은 코드에 기능 하나 더 (SALVO: 이 줄 다음에 실행)" ${codeOk(c.code, pr.length) ? "" : "disabled"}>＋</button>
+        <button class="ibtn" data-cdel="${k}" title="이 명령 삭제">✕</button></td></tr>`;
+    }).join("")}
     </tbody></table>
     <div class="row-btns"><button class="ubtn sm" data-cadd="${i}">+ 명령 추가</button></div></div>`).join("") ||
     '<div class="dim">프로토콜이 없습니다</div>';
@@ -225,6 +232,14 @@ function renderSerial() {
   };
   for (const b of $$("#ser-protos [data-cdel]")) b.onclick = () => {
     s.protocols[Number(b.closest(".proto").dataset.i)].commands.splice(Number(b.dataset.cdel), 1); renderSerial(); markDirty();
+  };
+  for (const b of $$("#ser-protos [data-cmore]")) b.onclick = () => {
+    const pr = s.protocols[Number(b.closest(".proto").dataset.i)], k = Number(b.dataset.cmore);
+    let end = k;   // after the last row of this code's salvo that follows this row
+    while (end + 1 < pr.commands.length && pr.commands[end + 1].code === pr.commands[k].code) end++;
+    const used = new Set(pr.commands.filter(x => x.code === pr.commands[k].code).map(x => x.action));
+    const action = Object.keys(serStat.actions).find(a => !used.has(a)) || "play";   // one not in this salvo yet
+    pr.commands.splice(end + 1, 0, { code: pr.commands[k].code, action }); renderSerial(); markDirty();
   };
   for (const b of $$("#ser-protos [data-cadd]")) b.onclick = () => {
     const pr = s.protocols[Number(b.dataset.cadd)];

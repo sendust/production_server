@@ -4,6 +4,7 @@ Everything is defined in sendust_player.json (settings page):
 
   serial.ports      [{name, device, baud, bytesize, parity, stopbits, timeout_ms, protocol, enabled}]
   serial.protocols  [{name, length, order, commands: [{code, action}]}]
+                    the same code on several rows = salvo: all its actions, in table order, at once
   channels[n].serial  = a port name, "" = this playback channel takes no serial control
 
 A protocol is a fixed-length frame of `length` bytes with no start / end byte or checksum. The bytes are
@@ -100,9 +101,10 @@ def validate(cfg: dict) -> list[str]:
             except ValueError:
                 errs.append(f"프로토콜 {n}: 코드 '{c.get('code')}' 는 {L} 바이트 16진수여야 합니다")
                 continue
-            if code in codes:
-                errs.append(f"프로토콜 {n}: 코드 {code} 가 두 번 있습니다")
-            codes.add(code)
+            # one code may carry several actions (salvo, run in table order); the same action twice is a mistake
+            if (code, c.get("action")) in codes:
+                errs.append(f"프로토콜 {n}: 코드 {code} 에 기능 '{c.get('action')}' 가 두 번 있습니다")
+            codes.add((code, c.get("action")))
             if c.get("action") not in ACTIONS:
                 errs.append(f"프로토콜 {n}: 코드 {code} 의 기능 '{c.get('action')}' 를 알 수 없습니다")
         protos[n] = p
@@ -137,7 +139,10 @@ class Port:
         self.name = pc["name"]
         self.length = int(proto["length"])
         self.order = parse_order(proto.get("order", ""), self.length)
-        self.cmds = {(c["code"] or "").lower().replace(" ", ""): c["action"] for c in proto.get("commands") or []}
+        # code -> [action, ...]: several rows with the same code = a salvo, fired in table order
+        self.cmds: dict[str, list[str]] = {}
+        for c in proto.get("commands") or []:
+            self.cmds.setdefault((c["code"] or "").lower().replace(" ", ""), []).append(c["action"])
         self.timeout = float(pc.get("timeout_ms", 50)) / 1000
         self.fd = -1
         self.buf = bytearray()
@@ -231,10 +236,10 @@ class Port:
         self.frames += 1
         fr = bytes(raw[i] for i in self.order) if self.order else raw
         code = fr.hex()
-        action = self.cmds.get(code)
-        self.mgr.monitor(self, raw, code, action)
-        if action:
-            self.mgr.dispatch(self, code, action)
+        actions = self.cmds.get(code) or []
+        self.mgr.monitor(self, raw, code, " + ".join(actions) or None)
+        if actions:
+            self.mgr.dispatch(self, code, actions)
 
     def view(self) -> dict:
         return {"name": self.name, "device": self.pc["device"], "open": self.fd >= 0, "error": self.error,
@@ -290,9 +295,18 @@ class SerialRemote:
     def monitor(self, port: Port, raw: bytes, code: str | None, action: str | None):
         self.recent.append({"t": time.time(), "port": port.name, "raw": raw.hex(" "), "code": code, "action": action})
 
-    def dispatch(self, port: Port, code: str, action: str):
-        for p in self.players_of(port.name):
-            asyncio.get_running_loop().create_task(self._run(p, port.name, code, action))
+    def dispatch(self, port: Port, code: str, actions: list[str]):
+        """Salvo: every action of the code is started right away, in table order, without waiting for
+        the previous one to finish (each starts as soon as the one before it first yields -- its AMCP
+        command is queued in order on the same connection)."""
+        loop = asyncio.get_running_loop()
+        players = self.players_of(port.name)
+        if len(actions) > 1 and players:
+            log.info("serial %s %s: salvo %s", port.name, code, " + ".join(actions))
+        for i, action in enumerate(actions):
+            tag = f"{code} {i + 1}/{len(actions)}" if len(actions) > 1 else code
+            for p in players:
+                loop.create_task(self._run(p, port.name, tag, action))
 
     async def _run(self, p, port: str, code: str, action: str):
         try:

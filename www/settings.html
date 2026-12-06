@@ -76,6 +76,10 @@
   .proto .ph label { display: inline-flex; gap: 6px; align-items: center; color: var(--dim); font-size: 13px; }
   .proto table.tb td, #ser-ports td { padding: 3px 6px; }
   input.code { font-family: var(--mono); width: 130px !important; }
+  .proto select.bad { border-color: var(--bad); color: var(--bad); }
+  .proto tr.salvo td { background: #19d3e60f; }
+  .proto tr.salvo td:first-child { box-shadow: inset 3px 0 0 var(--cyan); }
+  .proto td.salvo-n { font-family: var(--mono); color: var(--cyan); text-align: center; white-space: nowrap; }
   input.bad, select.bad { border-color: var(--bad) !important; }
   .live-on { color: var(--ok); font-weight: 700; } .live-off { color: var(--dim); }
 </style>
@@ -264,7 +268,7 @@
       <table class="tb mono" id="ser-mon"><thead><tr><th style="width:110px">시각</th><th>포트</th><th>받은 바이트</th><th>코드 (순서 적용)</th><th>기능</th><th style="width:80px"></th></tr></thead><tbody></tbody></table>
       <p class="note">프레임 = 정해진 길이의 바이트(시작/끝 바이트, CRC 없음). 첫 바이트부터 timeout 안에 길이만큼 들어오면 한 프레임으로 보고,
         "바이트 순서"(예: <code>2 1</code> = 두 번째 바이트를 앞으로, 비우면 받은 순서)를 적용한 16진수 코드로 기능을 찾습니다.
-        기능은 그 포트를 고른 모든 재생 채널에서 실행됩니다. LOAD = CUE, PLAYLIST = Playlist play 체크 토글, ALTCM(대체광고)은 아직 동작하지 않습니다.</p>
+        기능은 그 포트를 고른 모든 재생 채널에서 실행됩니다. 같은 코드를 여러 줄에 적으면 <b>SALVO</b>: 그 기능들을 표 순서대로, 앞 기능이 끝나기를 기다리지 않고 곧바로 이어 실행합니다 (줄 오른쪽 ＋ = 같은 코드에 기능 추가). LOAD = CUE, PLAYLIST = Playlist play 체크 토글, ALTCM(대체광고)은 아직 동작하지 않습니다.</p>
     </div>
   </section>
 </div>
