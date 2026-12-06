@@ -380,6 +380,8 @@ $("#sc-toggle").onclick = () => {
 };
 
 // ---------------------------------------------------------------- keyboard
+// cut keys (1-9, Ctrl+arrows) only while the SCENE strip is unfolded; folded, the old result stays but is not live
+const scenesOn = () => !!scenes?.data && !zw.classList.contains("closed");
 document.addEventListener("keydown", e => {
   if (e.target.closest?.("input:not([type=range]):not([type=checkbox]):not([type=radio]), select, textarea, dialog")) return;
   const k = e.key.toLowerCase();
@@ -387,8 +389,8 @@ document.addEventListener("keydown", e => {
   let handled = true;
   const digit = !e.ctrlKey && !e.altKey && /^(Digit|Numpad)([1-9])$/.exec(e.code);
   if ((e.code === "Slash" && !e.shiftKey) || e.code === "NumpadDivide") { if (!e.repeat) { setZoom(true); scenes?.run(); } }
-  else if (digit && scenes?.data) scenes.jump(Number(digit[2]), e.shiftKey ? -1 : 0);
-  else if (e.ctrlKey && scenes?.data && (e.code === "ArrowLeft" || e.code === "ArrowRight")) scenes.step(e.code === "ArrowRight" ? 1 : -1);
+  else if (digit && scenesOn()) scenes.jump(Number(digit[2]), e.shiftKey ? -1 : 0);
+  else if (e.ctrlKey && scenesOn() && (e.code === "ArrowLeft" || e.code === "ArrowRight")) scenes.step(e.code === "ArrowRight" ? 1 : -1);
   else if (k === " ") cmd("toggle");
   else if (k === "arrowleft") cmd("step", { delta: e.shiftKey ? -sec : -1 });
   else if (k === "arrowright") cmd("step", { delta: e.shiftKey ? sec : 1 });
