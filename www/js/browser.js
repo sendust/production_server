@@ -310,6 +310,7 @@ class Pane {
       if (op === "upload") { $(".upfile", this.el).click(); }
       else if (op === "refresh") { this.nodes.forEach(n => { n.kids = null; }); await this.open(this.dir, true); }
       else if (op === "transfer") { if (this !== media && sel.length && await okWriting(sel, "전송")) transfer(this, sel.map(x => x.path)); }
+      else if (op === "keyfill") keyFill(this, sel);
       else if (op === "url") {
         const urls = sel.filter(x => !x.dir).map(x => rawUrl(this.root, x.path));
         if (!urls.length) toast("파일을 먼저 선택하세요");
@@ -391,6 +392,52 @@ async function transfer(src, paths) {
   }
 }
 
+// ================================================================ Key/Fill split (backend/keyfill.py)
+async function keyFill(src, sel) {
+  if (sel.length !== 1) return toast("알파 채널이 있는 영상, 또는 이미지 시퀀스(번호 붙은 이미지 한 장이나 그 폴더) 하나를 선택하세요", 3500);
+  if (!await okWriting(sel, "변환")) return;
+  const body = { root: src.root, path: sel[0].path, dst_dir: media.dir };
+  let info;
+  try { info = await api("keyfill/probe", body); } catch (e) { return toast(`Key/Fill: ${e.message}`, 4000); }
+  const seq = info.kind === "sequence";
+  const noAlpha = info.alpha === false;
+  const fmtFps = r => { const [n, d] = String(r || "0").split("/").map(Number); return d ? String(+(n / d).toFixed(3)) : String(n); };
+  const fmtDur = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, "0")}`;
+  const rows = [
+    ["원본", `${info.source}${seq ? ` · ${info.frames}장` + (info.files > info.frames ? ` (번호가 끊겨 ${info.files}장 중 앞 ${info.frames}장)` : "") : ""}`],
+    ["형식", `${info.codec} · ${info.width}×${info.height}${seq ? "" : ` · ${fmtFps(info.fps)} fps · ${fmtDur(info.duration)}`} · pix_fmt <b>${esc(info.pix_fmt || "?")}</b>`],
+    ["알파", info.alpha === true ? '<span class="ok">있음</span>' : info.alpha === null ? "알 수 없음 (팔레트 — 투명색이 있으면 Key 가 됩니다)" : '<span class="bad">없음</span>'],
+    ["만들 파일", `${esc(info.dst)}/<br><b>${esc(info.outputs[0])}</b> (Fill${info.audio ? ", 오디오 첫 트랙 → 스테레오 MP2" : ""}) · <b>${esc(info.outputs[1])}</b> (Key)`],
+    ["출력", "1920×1080 59.94i (TFF) · 4:2:0 · MPEG-2 30 Mbps · .mpg"],
+  ];
+  const d = document.createElement("dialog");
+  d.className = "kfd";
+  d.innerHTML = `<h3 style="margin:0 0 8px;font-size:15px">Key/Fill 분리하기</h3>
+    ${noAlpha ? `<div class="warn">⚠ 이 원본에는 알파 채널이 없습니다 (pix_fmt ${esc(info.pix_fmt || "?")}). Key 를 만들 수 없어 변환하지 않습니다.</div>` : ""}
+    <table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${k === "원본" ? esc(v) : v}</td></tr>`).join("")}
+    ${seq ? `<tr><td>시퀀스 프레임레이트</td><td><select class="kf-fps">${info.seq_fps.map(f => `<option ${f === "29.97" ? "selected" : ""}>${f}</option>`).join("")}</select> fps</td></tr>` : ""}</table>
+    ${info.conflicts.length ? `<div class="warn">이미 있는 파일을 덮어씁니다: ${esc(info.conflicts.join(", "))}</div>` : ""}
+    ${!info.writable ? `<div class="warn">${esc(info.dst)} 에 쓸 권한이 없습니다</div>` : ""}
+    ${info.busy ? `<div class="warn">다른 Key/Fill 변환이 진행 중입니다 — 끝난 뒤 다시 하세요</div>` : ""}
+    <div class="note">내부적으로 59.94p 로 맞춘 뒤 tinterlace=4 로 인터레이스합니다. Fill 은 알파를 뺀 그림(straight), Key 는 알파를 휘도로 (0~255 → 16~235).
+      송출 서버에서 낮은 우선순위로 변환합니다. 진행은 아래 전송현황에 보입니다.</div>
+    <div class="row"><button class="ibtn" data-r="0">${noAlpha ? "닫기" : "Cancel"}</button>
+      ${noAlpha ? "" : `<button class="ibtn ${info.conflicts.length ? "danger" : ""}" data-r="1" ${!info.writable || info.busy ? "disabled" : ""}>${info.conflicts.length ? "덮어쓰고 변환" : "변환 시작"}</button>`}</div>`;
+  document.body.append(d);
+  const go = await new Promise(resolve => {
+    const done = v => { d.close(); d.remove(); resolve(v); };
+    d.querySelector("[data-r='0']").onclick = () => done(null);
+    const ok = d.querySelector("[data-r='1']");
+    if (ok) ok.onclick = () => done({ fps: d.querySelector(".kf-fps")?.value || "29.97" });
+    d.addEventListener("cancel", e => { e.preventDefault(); done(null); });
+    d.showModal();
+    (ok && !ok.disabled ? ok : d.querySelector("[data-r='0']")).focus();
+  });
+  if (!go) return;
+  try { await api("keyfill/start", { ...body, fps: go.fps, overwrite: info.conflicts.length > 0 }); }
+  catch (e) { toast(`Key/Fill: ${e.message}`, 4000); }
+}
+
 let upSeq = 0;
 async function upload(pane, files) {
   if (pane.writable === false) return toast(`${pane.absLabel(pane.dir)} 에 쓸 권한이 없습니다 (읽기 전용)`);
@@ -421,6 +468,7 @@ async function upload(pane, files) {
 }
 
 const ST = { running: "전송중", done: "전송완료", error: "오류", cancelled: "취소" };
+const ST_KF = { running: "변환중", done: "변환완료", error: "오류", cancelled: "취소" };
 function renderJobs() {
   const list = [...S.jobs.values()].filter(j => j.kind !== "delete").sort((a, b) => (b.started || 0) - (a.started || 0));
   $("#xbody").innerHTML = list.map(j => {
@@ -428,11 +476,11 @@ function renderJobs() {
     const id = esc(String(j.id));
     return `<tr class="${j.status}" title="${esc(j.error || "")}">
       <td title="${esc(j.src || j.desc)}">${esc(j.src || j.desc)}</td>
-      <td class="c arrow">${j.kind === "move" ? "⇒" : "➜"}</td>
+      <td class="c arrow">${j.kind === "move" ? "⇒" : j.kind === "keyfill" ? "◐" : "➜"}</td>
       <td title="${esc(j.dst || "")}">${esc(j.dst || "")}</td>
       <td><div class="xbar"><span class="b"><i style="width:${pct}%"></i></span><span class="mono">${Math.round(pct)}%</span></div></td>
-      <td class="r mono">${fmtBytes(j.total || 0)}</td>
-      <td class="c st">${esc(ST[j.status] || j.status)}${j.error ? " ⚠" : ""}</td>
+      <td class="r mono">${j.unit === "us" ? `${((j.total || 0) / 1e6).toFixed(1)} 초` : fmtBytes(j.total || 0)}</td>
+      <td class="c st">${esc((j.kind === "keyfill" ? ST_KF : ST)[j.status] || j.status)}${j.error ? " ⚠" : ""}</td>
       <td>${j.status === "running" ? `<button class="ibtn" data-cancel="${id}">취소</button>` : ""}</td></tr>`;
   }).join("") || '<tr><td colspan="7" class="dim" style="text-align:center">전송 내역이 없습니다 · 아래 판넬에서 선택 후 "전송하기" (F5) 또는 위 판넬로 끌어다 놓기</td></tr>';
   $$("[data-cancel]").forEach(b => b.onclick = () => {

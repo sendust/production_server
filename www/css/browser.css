@@ -45,6 +45,11 @@
 .fl td.dur { font-family: var(--mono); color: var(--dim); }
 .pane-tools { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--thead); border-top: 1px solid var(--line); flex: none; flex-wrap: wrap; }
 .pane-tools .sendto { display: flex; gap: 6px; }
+.ubtn.kf { height: 40px; font-size: 15px; }
+.kfd table { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+.kfd td { padding: 3px 10px 3px 0; vertical-align: top; } .kfd td:first-child { color: var(--dim); white-space: nowrap; }
+.kfd .warn { color: var(--bad); font-weight: 700; margin: 6px 0; } .kfd .note { color: var(--dim); font-size: 12px; margin-top: 6px; }
+.kfd select { background: var(--panel2); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
 .ubtn.xfer { height: 40px; font-size: 16px; background: linear-gradient(#2f7fd8, #1d5aa0); color: #fff; }
 .dropmask { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 22px;
   background: #19d3e622; border: 2px dashed var(--cyan); pointer-events: none; }

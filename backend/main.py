@@ -33,6 +33,7 @@ from .fsops import Conflict, FsError, Jobs, Roots
 from .growing import Growing
 from .serial_remote import SerialRemote
 from .macros import Macros
+from .keyfill import KeyFill
 from .media import Media
 from .osd import Osd
 from . import scenes as scenes_mod
@@ -126,6 +127,7 @@ class App:
         self.media = Media(c["media_path"])
         self.roots = Roots(c["media_path"], self.cfg["browser"]["lower_root"])
         self.jobs = Jobs(self.roots, self.hub.broadcast)
+        self.keyfill = KeyFill(self.roots, self.jobs)
         self.growing = Growing(self._growing_changed)
         self.roots.growing = self.growing
         self.players = [Player(ch, c["video_layer"], self.amcp, self.engine, self.media, self.hub.broadcast,
@@ -705,6 +707,26 @@ async def fs_upload(request: Request, root: str, dir: str = "", name: str = "", 
     log.info("upload %s (%d bytes) from %s", t, size, client_ip(request))
     await _fs_changed(root, dir)
     return {"ok": True, "size": size}
+
+
+class KeyFillCmd(BaseModel):
+    root: str
+    path: str
+    dst_dir: str = ""
+    fps: str = "29.97"
+    overwrite: bool = False
+
+
+@api.post("/api/v1/keyfill/probe")
+async def keyfill_probe(b: KeyFillCmd):
+    """Media browser "Key/Fill 분리하기": source check (alpha, sequence) and output names."""
+    return await asyncio.to_thread(_fs_guard, lambda: app_state.keyfill.probe(b.root, b.path, b.dst_dir))
+
+
+@api.post("/api/v1/keyfill/start")
+async def keyfill_start(b: KeyFillCmd, request: Request):
+    log.info("key/fill %s:%s -> media:/%s by %s", b.root, b.path, b.dst_dir, client_ip(request))
+    return _fs_guard(lambda: app_state.keyfill.start(b.root, b.path, b.dst_dir, b.fps, b.overwrite))
 
 
 @api.get("/api/v1/fs/favorites")
