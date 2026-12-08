@@ -142,8 +142,10 @@ function renderUserBtn() {
   const url = typeof ub.url === "string" && ub.url.trim() ? locMacro(ub.url.trim()) : "";
   b.classList.toggle("hidden", !url);
   b.textContent = ub.label || "sVCR2";
-  b.title = `${url} (새 탭)`;
-  b.onclick = () => window.open(url, "sendust_user_button");
+  b.title = `${url} (앱 창)`;
+  // popup like the media browser / settings (app window without address bar, same rectangle right of
+  // the launcher). Usually another origin: place() cannot measure or move it then, the open() size stays.
+  b.onclick = () => open("sendust_user_button", url, sideRect());
 }
 // 일괄 실행: the browser lets one click open ONE popup unless popups are allowed for this site, so
 // window.open() returns null from the second window on. Then the button becomes "다음 창 (n/N)" and
