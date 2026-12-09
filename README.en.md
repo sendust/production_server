@@ -94,75 +94,16 @@ After changing only the OSD settings, no restart is needed: `curl -X POST http:/
 
 ## External control (button boxes, MCUs, Bitfocus Companion, Stream Deck …)
 
-Channel number `n` = PLAY n (from 1). Commands: `play pause stop toggle top next prev eject cue playlist playlist_on playlist_off clip aux1 aux2`
-(`next`/`prev` = LOAD the next/previous clip of the playlist without playing it; `playlist` = toggle "Playlist play" (auto next clip),
-`playlist_on`/`playlist_off` = set it; `clip` = play the k-th clip of the list now (# column, PAUSE rows not counted) —
-HTTP `/ext/v1/<n>/clip/<k>`, OSC `/sendust/<n>/clip i <k>` or `/sendust/<n>/clip/<k>`; `aux1`/`aux2` = mapped to another command in the config, not clip).
+Details: **[docs/CONTROL_API.en.md](docs/CONTROL_API.en.md)** (commands, authentication, HTTP, OSC, status feedback, macros, full REST API).
 
-### HTTP (REST, GET or POST)
+| Interface | Example |
+|---|---|
+| HTTP (port 8300) | `GET /ext/v1/1/play?key=<key>` · `/ext/v1/1/clip/3` · `/ext/v1/1/status` |
+| OSC (UDP 9250) | `/sendust/1/play` · `/sendust/1/clip ,i 3` · `/sendust/1/playlist` · `/sendust/macro/<name>` |
+| OSC status feedback | `/sendust/subscribe ,i 12345` → channel state, timecode, time left, Playlist play sent to port 12345 (600 s, renew to keep) |
 
-```
-GET http://<server>:8300/ext/v1/<n>/<command>?key=<key>      → 200 "OK\n"   |  4xx "ERR <reason>\n"
-GET http://<server>:8300/ext/v1/<n>/status?key=<key>         → text/plain, one key=value per line
-```
-
-```
-ch=1
-name=PLAY 1
-status=playing            # empty | loading | playing | paused | ended | offline (CasparCG not responding)
-loop=none
-playlist_play=1
-clip=A001.mxf
-frame=1234
-in_frame=0
-out_frame=2442
-elapsed=00:00:41;04
-remaining=00:00:39;10
-item=2/5
-```
-
-The key goes in `?key=` or the `X-Api-Key` header. ESP32 / Arduino example:
-
-```cpp
-HTTPClient http;
-http.begin("http://<server>:8300/ext/v1/1/play?key=SECRET");
-int code = http.GET();          // 200 = success
-```
-
-### OSC 1.0 (UDP, default 9250)
-
-```
-/sendust/<n>/<command>          e.g. /sendust/1/play
-```
-Arguments are optional. A numeric argument of 0 (button release) is ignored, so a button that sends 1 on press
-and 0 on release triggers only once. OSC has no key, so `ext_control.allow_ips` limits which IPs may send.
-
-#### OSC status feedback
-
-```
-/sendust/subscribe   [i port]   → push state to <sender ip>:<port> (no argument = the sender's source port) for 600 s
-/sendust/unsubscribe [i port]   → stop
-/sendust/status      [i port]   → send the full state once (no subscription needed)
-```
-Send subscribe again within 600 s to keep it (e.g. every 60 s); a backend restart drops all subscriptions, so renew periodically.
-Sent from the OSC control port (9250) every 0.1 s, **changed values only**, plus a full send right after subscribing and every 5 s
-(UDP loss). allow_ips applies.
-
-| Address (`/sendust/<n>/…`) | Type | Content |
-|---|---|---|
-| `state` | s | `PLAY` · `STOP` (paused, at the end, loading) · `UNLOAD` (nothing loaded) · `OFFLINE` (CasparCG not responding) |
-| `status` | s | detail `playing paused ended loading empty offline` |
-| `playing` | i | 1 while playing, else 0 (tally) |
-| `clip` | s | file name of the loaded clip ("" = none) |
-| `timecode` | s | timecode of the current frame (file start TC + position), `;` = drop frame |
-| `elapsed` / `remaining` / `duration` | s | from IN / to OUT / OUT − IN |
-| `remaining_sec` | f | seconds left (0.1 s steps) |
-| `playlist` | i | Playlist play 1 = on, 0 = off |
-| `item` / `items` | i | n-th clip of the list (0 = not from the list) / clips in the list |
-| `next` | s | next clip name |
-| `loop` / `name` | s | loop mode `none single playlist` / channel name |
-
-A full send also carries `/sendust/channels i <channel count>`.
+Commands: `play pause stop toggle top next prev eject cue playlist playlist_on playlist_off clip aux1 aux2`. Channel number = PLAY n (from 1).
+HTTP is limited by `ext_control.key`, OSC by `ext_control.allow_ips`.
 
 ### Serial remote (RS-232 / RS-422, USB and PCI / on-board ports)
 
@@ -197,31 +138,7 @@ serial   protocol action "MACRO — <name>"
 
 ## API (for gang control)
 
-Every UI function goes through `/api/v1` REST + the `/ws` WebSocket, so a gang-control UI on another server can use
-the same calls. On a server with authentication, send `X-Api-Key: <ext_control.key>`. To call it directly from a
-browser, add the gang UI's origin to `gang.allow_origins`.
-
-| Method | Path | Content |
-|---|---|---|
-| GET | `/api/v1/info` | host, api_version, channel layout, part of the config |
-| GET | `/api/v1/status` | summary of every channel (state, clip, position, in/out, playlist) |
-| GET | `/api/v1/ch/{idx}` | channel details + playlist + recent log |
-| POST | `/api/v1/ch/{idx}/{action}` | `load{file,fin,fout}` `cue{id,on}` `play` `pause` `toggle` `seek{frame}` `step{delta}` `top` `next` `prev` `mark_in` `mark_out` `marks{fin,fout}` `clear_marks` `loop{mode}` `eject` |
-| POST | `/api/v1/ch/{idx}/tc_mode` | `{mode: source|elapsed}` (saved in the config) |
-| POST | `/api/v1/ch/{idx}/playlist/{op}` | `add{files,at}` `pause{at}` `move{ids,at}` `delete{ids}` `clear` `enable{on}` `marks{id,fin,fout}` `slot{slot}` `save{slot}` `load{slot}` `cue{id,on}` |
-| POST | `/api/v1/ch/{idx}/sdi_preview` | `{on, source: clean|osd}` |
-| GET | `/api/v1/media/list`, `/media/probe`, POST `/media/scenes` | media list, ffprobe info, scene changes / audio peaks |
-| GET | `/api/v1/fs/list` · POST `fs/mkdir|rename|copy|move|delete` · PUT `fs/upload` | file browser |
-| GET, HEAD | `/media/<path>`, `/raw/<media|host>/<path>` | original files (HTTP Range 206, inline, 403 outside the root) — the "URL" buttons |
-| GET / POST | `/api/v1/caspar/channels` | read / write the output channels of casparcg.config `{channels: [{video_mode, device}]}` (only `<channels>` is changed) |
-| GET / POST | `/api/v1/caspar/config` | whole casparcg.config as text `{path, text, mtime, writable}` / save `{text, mtime}` (XML checked, 409 when mtime differs) |
-| GET | `/api/v1/caspar/log?file=&lines=500&level=trace&hide_amcp=true` | tail of a CasparCG log file (folder: `casparcg.log_dir`, empty = log-path of casparcg.config) |
-| GET / POST | `/api/v1/settings` | read settings (no password, CasparCG detection, service state) / save `{config, password}` (password null = keep) |
-| POST | `/api/v1/backend/restart` | restart the backend (run.sh restart) |
-| GET / POST | `/api/v1/caspar/service`, `/caspar/service/{start|stop|restart|enable|disable}` | CasparCG service state / control |
-| WS | `/ws?page=<page>&ch=<idx>` | `hello` (full state), then `tick` (20 Hz), `playlist`, `log`, `job`, `fs`, `sys`, `clients`, `tc_mode` events |
-
-Frame units: the API uses source frame numbers. `out` is, as in an EDL, the first frame that is not played (length = out − in).
+Every UI function goes through `/api/v1` REST + the `/ws` WebSocket. List: [docs/CONTROL_API.en.md § 7](docs/CONTROL_API.en.md#7-full-rest--websocket-api-gang-control).
 
 ## Behaviour when CasparCG stops or restarts
 
@@ -241,7 +158,7 @@ Frame units: the API uses source frame numbers. `out` is, as in an EDL, the firs
 | `backend/fsops.py`, `backend/growing.py`, `www/browser.html` | media browser, files-being-written detection (inotify) |
 | `wasm/mxfdec.c`, `www/vgap/` | libavcodec wasm decoder and MXF player for the VGA preview |
 | `backend/sdi_preview.py`, `www/sdi.html` | SDI preview (WebRTC) |
-| `backend/ext.py`, `backend/auth.py` | external control, authentication |
+| `backend/ext.py`, `osc_feedback.py`, `backend/auth.py` | external control (HTTP · OSC · status feedback), authentication |
 | `backend/sysinfo.py`, `backend/loghub.py` | system info (same as mediarouter), log buffer for the log viewer |
 | `www/launcher.html`, `www/log.html`, `www/css/ump.css`, `www/css/theme.css` | launcher, log viewer, control-room style, colour themes |
 | `config_samples/` | sample configurations |

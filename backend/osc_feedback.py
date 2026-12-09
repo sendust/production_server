@@ -12,7 +12,7 @@ client; everything again on subscribe / status and every FULL_EVERY s (UDP may d
 
 Per channel n (PLAY n, 1-based), prefix /sendust/<n>/:
   state s        PLAY | STOP | UNLOAD | OFFLINE     (STOP = paused, at the end, or loading)
-  status s       playing | paused | ended | loading | empty | offline   (the player's own word)
+  status ss      <playing | paused | ended | loading | empty | offline> <channel name>
   playing i      1 while playing, else 0            (one-number tally)
   clip s         file name of the loaded clip ("" = nothing loaded)
   timecode s     timecode of the current frame (file start TC + position) HH:MM:SS:FF (";" = drop)
@@ -67,7 +67,9 @@ def channel_state(p) -> dict:
                  remaining_sec=round(left * fps[1] / fps[0], 1))
     else:
         d.update(clip="", timecode="", elapsed="", remaining="", duration="", remaining_sec=0.0)
-    return {k: (v,) for k, v in d.items()}
+    out = {k: (v,) for k, v in d.items()}
+    out["status"] = (st, p.name)
+    return out
 
 
 class Feedback:

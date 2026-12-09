@@ -90,74 +90,16 @@ OSD 설정만 바꿨을 때는 재시작 없이 `curl -X POST http://<서버>:83
 
 ## 외부 제어 (버튼 박스, MCU, Bitfocus Companion, Stream Deck …)
 
-채널 번호 `n` = PLAY n (1부터). 명령: `play pause stop toggle top next prev eject cue playlist playlist_on playlist_off clip aux1 aux2`
-(`next`/`prev` = 플레이리스트의 다음/이전 클립을 LOAD, 재생은 하지 않음. `playlist` = "Playlist play"(자동 다음 클립) 켜기 ↔ 끄기,
-`playlist_on`/`playlist_off` = 켜기/끄기. `clip` = 리스트의 k 번째 클립(# 열, PAUSE 줄은 세지 않음)을 바로 재생 —
-HTTP `/ext/v1/<n>/clip/<k>`, OSC `/sendust/<n>/clip i <k>` 또는 `/sendust/<n>/clip/<k>`. `aux1`/`aux2` = 설정에서 다른 명령에 할당, clip 제외).
+자세한 내용: **[docs/CONTROL_API.md](docs/CONTROL_API.md)** (명령 목록, 인증, HTTP, OSC, 상태 송신, 매크로, 전체 REST API).
 
-### HTTP (REST, GET 또는 POST)
+| 방식 | 예 |
+|---|---|
+| HTTP (포트 8300) | `GET /ext/v1/1/play?key=<key>` · `/ext/v1/1/clip/3` · `/ext/v1/1/status` |
+| OSC (UDP 9250) | `/sendust/1/play` · `/sendust/1/clip ,i 3` · `/sendust/1/playlist` · `/sendust/macro/<이름>` |
+| OSC 상태 송신 | `/sendust/subscribe ,i 12345` → 12345 포트로 채널 상태 · TC · 남은 시간 · Playlist play 송신 (600초, 다시 보내 유지) |
 
-```
-GET http://<서버>:8300/ext/v1/<n>/<command>?key=<key>      → 200 "OK\n"   |  4xx "ERR <이유>\n"
-GET http://<서버>:8300/ext/v1/<n>/status?key=<key>         → text/plain, key=value 한 줄씩
-```
-
-```
-ch=1
-name=PLAY 1
-status=playing            # empty | loading | playing | paused | ended | offline (CasparCG 무응답)
-loop=none
-playlist_play=1
-clip=A001.mxf
-frame=1234
-in_frame=0
-out_frame=2442
-elapsed=00:00:41;04
-remaining=00:00:39;10
-item=2/5
-```
-
-키는 `?key=` 또는 `X-Api-Key` 헤더. ESP32/Arduino 예:
-
-```cpp
-HTTPClient http;
-http.begin("http://<서버>:8300/ext/v1/1/play?key=SECRET");
-int code = http.GET();          // 200 이면 성공
-```
-
-### OSC 1.0 (UDP, 기본 9250)
-
-```
-/sendust/<n>/<command>          예) /sendust/1/play
-```
-인자는 없어도 된다. 인자가 숫자 0 이면(버튼을 뗄 때) 무시하므로 누를 때 1, 뗄 때 0 을 보내는 버튼도 한 번만 동작한다.
-OSC 에는 키가 없으므로 `ext_control.allow_ips` 로 보낼 수 있는 IP 를 제한한다.
-
-#### OSC 상태 송신 (feedback)
-
-```
-/sendust/subscribe   [i port]   → 보낸 IP 의 port 로 상태 송신 시작 (인자 없으면 보낸 쪽 source port), 600초 유지
-/sendust/unsubscribe [i port]   → 송신 중지
-/sendust/status      [i port]   → 전체 상태 한 번 송신 (구독 없이도)
-```
-600초 안에 subscribe 를 다시 보내야 유지된다 (예: 60초마다). 백엔드를 재시작하면 구독이 없어지므로 주기적으로 보내는 것이 좋다.
-OSC 제어 포트(9250)에서 0.1초마다 **바뀐 값만** 보내고, 구독 직후와 5초마다 전체를 다시 보낸다 (UDP 유실 대비). allow_ips 동일 적용.
-
-| 주소 (`/sendust/<n>/…`) | 형식 | 내용 |
-|---|---|---|
-| `state` | s | `PLAY` · `STOP` (일시정지·끝·로딩 중) · `UNLOAD` (클립 없음) · `OFFLINE` (CasparCG 무응답) |
-| `status` | s | 세부 상태 `playing paused ended loading empty offline` |
-| `playing` | i | 재생 중 1, 아니면 0 (tally 용) |
-| `clip` | s | 올라간 클립 파일 이름 (없으면 "") |
-| `timecode` | s | 현재 프레임의 TC (파일 시작 TC + 위치), `;` = drop frame |
-| `elapsed` / `remaining` / `duration` | s | IN 부터 경과 / OUT 까지 남은 시간 / OUT − IN |
-| `remaining_sec` | f | 남은 초 (0.1초 단위) |
-| `playlist` | i | Playlist play 1 = 켜짐, 0 = 꺼짐 |
-| `item` / `items` | i | 리스트에서 몇 번째 클립인지 (0 = 리스트 밖) / 리스트의 클립 수 |
-| `next` | s | 다음 클립 이름 |
-| `loop` / `name` | s | 반복 모드 `none single playlist` / 채널 이름 |
-
-전체 송신 때는 `/sendust/channels i <채널 수>` 도 보낸다.
+명령: `play pause stop toggle top next prev eject cue playlist playlist_on playlist_off clip aux1 aux2`. 채널 번호 = PLAY n (1부터).
+HTTP 는 `ext_control.key`, OSC 는 `ext_control.allow_ips` 로 제한한다.
 
 ### 시리얼 리모트 (RS-232 / RS-422, USB 와 PCI·on-board 시리얼)
 
@@ -192,31 +134,7 @@ OSC      /sendust/macro/<이름>                               (외부 제어 OS
 
 ## API (gang control 대비)
 
-모든 UI 기능은 `/api/v1` REST + `/ws` WebSocket 으로 되어 있어, 다른 서버의 gang 제어 UI 가 그대로 쓸 수 있다.
-인증이 켜진 서버는 `X-Api-Key: <ext_control.key>` 헤더로 접근한다. 브라우저에서 직접 부르려면 `gang.allow_origins` 에
-gang UI 의 origin 을 넣는다.
-
-| 메서드 | 경로 | 내용 |
-|---|---|---|
-| GET | `/api/v1/info` | host, api_version, 채널 구성, 설정 일부 |
-| GET | `/api/v1/status` | 모든 채널 요약 (상태, 클립, 위치, in/out, 플레이리스트) |
-| GET | `/api/v1/ch/{idx}` | 채널 상세 + 플레이리스트 + 최근 로그 |
-| POST | `/api/v1/ch/{idx}/{action}` | `load{file,fin,fout}` `cue{id,on}` `play` `pause` `toggle` `seek{frame}` `step{delta}` `top` `next` `prev` `mark_in` `mark_out` `marks{fin,fout}` `clear_marks` `loop{mode}` `eject` |
-| POST | `/api/v1/ch/{idx}/tc_mode` | `{mode: source|elapsed}` (설정 파일에 저장) |
-| POST | `/api/v1/ch/{idx}/playlist/{op}` | `add{files,at}` `pause{at}` `move{ids,at}` `delete{ids}` `clear` `enable{on}` `marks{id,fin,fout}` `slot{slot}` `save{slot}` `load{slot}` `cue{id,on}` |
-| POST | `/api/v1/ch/{idx}/sdi_preview` | `{on, source: clean|osd}` |
-| GET | `/api/v1/media/list`, `/media/probe`, POST `/media/scenes` | 미디어 목록, ffprobe 정보, 장면 전환/오디오 peak |
-| GET | `/api/v1/fs/list` · POST `fs/mkdir|rename|copy|move|delete` · PUT `fs/upload` | 파일 브라우저 |
-| GET, HEAD | `/media/<path>`, `/raw/<media|host>/<path>` | 파일 원본 (HTTP Range 206, inline, 루트 밖 403) — 플레이리스트/브라우저의 "URL" |
-| GET / POST | `/api/v1/caspar/channels` | casparcg.config 출력 채널 읽기 / 저장 `{channels: [{video_mode, device}]}` (`<channels>` 부분만 바꿈) |
-| GET / POST | `/api/v1/caspar/config` | casparcg.config 전체 텍스트 읽기 `{path, text, mtime, writable}` / 저장 `{text, mtime}` (XML 검사, mtime 이 다르면 409) |
-| GET | `/api/v1/caspar/log?file=&lines=500&level=trace&hide_amcp=true` | CasparCG 로그 파일 끝부분 (폴더: `casparcg.log_dir`, 빈 값이면 casparcg.config 의 log-path) |
-| GET / POST | `/api/v1/settings` | 환경설정 읽기(비밀번호 제외, CasparCG 감지, 서비스 상태) / 저장 `{config, password}` (password null = 유지) |
-| POST | `/api/v1/backend/restart` | 백엔드 재시작 (run.sh restart) |
-| GET / POST | `/api/v1/caspar/service`, `/caspar/service/{start|stop|restart|enable|disable}` | CasparCG 서비스 상태 / 제어 |
-| WS | `/ws?page=<page>&ch=<idx>` | `hello`(전체 상태) 후 `tick`(20 Hz), `playlist`, `log`, `job`, `fs`, `sys`, `clients`, `tc_mode` 이벤트 |
-
-프레임 단위: API 는 원본(소스) 프레임 번호. `out` 은 EDL 처럼 재생되지 않는 첫 프레임(길이 = out − in).
+UI 의 모든 기능은 `/api/v1` REST + `/ws` WebSocket 으로 되어 있다. 목록: [docs/CONTROL_API.md § 7](docs/CONTROL_API.md#7-전체-rest--websocket-api-gang-제어).
 
 ## CasparCG 가 멈추거나 재시작될 때
 
@@ -236,7 +154,7 @@ gang UI 의 origin 을 넣는다.
 | `backend/fsops.py`, `backend/growing.py`, `www/browser.html` | 미디어 브라우저, 쓰는 중인 파일 판정(inotify) |
 | `wasm/mxfdec.c`, `www/vgap/` | VGA 프리뷰용 libavcodec wasm 디코더와 MXF 플레이어 |
 | `backend/sdi_preview.py`, `www/sdi.html` | SDI 프리뷰 (WebRTC) |
-| `backend/ext.py`, `backend/auth.py` | 외부 제어, 인증 |
+| `backend/ext.py`, `osc_feedback.py`, `backend/auth.py` | 외부 제어 (HTTP · OSC · 상태 송신), 인증 |
 | `backend/sysinfo.py`, `backend/loghub.py` | 시스템 정보(mediarouter 와 동일), 로그 뷰어용 로그 버퍼 |
 | `www/launcher.html`, `www/log.html`, `www/css/ump.css`, `www/css/theme.css` | 런처, 로그 뷰어, 부조정실용 스타일, 색 테마 |
 | `config_samples/` | 설정 샘플 |
