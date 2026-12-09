@@ -1,4 +1,5 @@
-"""Minimal OSC 1.0 UDP receiver (no dependency). Calls handler(address, args) per message."""
+"""Minimal OSC 1.0 over UDP (no dependency): receiver (handler(address, args, src) per message) and
+encode() for messages we send (status feedback, backend/osc_feedback.py)."""
 import asyncio
 import struct
 
@@ -6,6 +7,27 @@ import struct
 def _str(b: bytes, i: int):
     j = b.index(b"\0", i)
     return b[i:j].decode("utf-8", "replace"), (j + 4) & ~3
+
+
+def _pad(b: bytes) -> bytes:
+    return b + b"\0" * (4 - len(b) % 4)   # OSC string: NUL-terminated, padded to 4 bytes
+
+
+def encode(addr: str, args=()) -> bytes:
+    """One OSC message; args: int -> i, float -> f, bool -> T/F, None -> N, str -> s."""
+    tags, data = ",", b""
+    for a in args:
+        if isinstance(a, bool):
+            tags += "T" if a else "F"
+        elif a is None:
+            tags += "N"
+        elif isinstance(a, int):
+            tags += "i"; data += struct.pack(">i", a)
+        elif isinstance(a, float):
+            tags += "f"; data += struct.pack(">f", a)
+        else:
+            tags += "s"; data += _pad(str(a).encode())
+    return _pad(addr.encode()) + _pad(tags.encode()) + data
 
 
 def parse(b: bytes):

@@ -379,14 +379,20 @@ async def ext_macro(name: str, request: Request, key: str | None = None):
         return PlainTextResponse(f"ERR {e}\n", status_code=e.status)
 
 
+@api.api_route("/ext/v1/{n}/clip/{k}", methods=["GET", "POST"], response_class=PlainTextResponse)
+async def ext_clip(n: int, k: int, request: Request, key: str | None = None):
+    """Play the k-th clip of channel n's list now."""
+    return await ext_cmd(n, "clip", request, key, k)
+
+
 @api.api_route("/ext/v1/{n}/{cmd}", methods=["GET", "POST"], response_class=PlainTextResponse)
-async def ext_cmd(n: int, cmd: str, request: Request, key: str | None = None):
+async def ext_cmd(n: int, cmd: str, request: Request, key: str | None = None, arg: int | None = None):
     ext = app_state.ext
     try:
         ext.check(client_ip(request), key or request.headers.get("x-api-key"))
         if cmd == "status":
             return PlainTextResponse(ext.status(n))
-        return PlainTextResponse(await ext.run(n, cmd, f"http {client_ip(request)}") + "\n")
+        return PlainTextResponse(await ext.run(n, cmd, f"http {client_ip(request)}", arg) + "\n")
     except ExtError as e:
         return PlainTextResponse(f"ERR {e}\n", status_code=e.status)
     except AmcpError as e:

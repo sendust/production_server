@@ -280,19 +280,10 @@ async def run_player_action(app, p, row: dict, src: str):
     """One player action on playback channel p (serial remote and macros). src = 'serial REMOTE1 22aa'."""
     action = row["action"]
     try:
-        if action == "playlist":
-            p.pl.enabled = not p.pl.enabled
-            p.pl.changed()
-            p.pl_changed()
-            p.logmsg(f"playlist play {'ON' if p.pl.enabled else 'OFF'} ({src})")
+        if action == "playlist":   # same code path as HTTP / OSC (backend/ext.py)
+            await app.ext.run(p.idx + 1, "playlist", src)
         elif action == "clip":   # n-th clip of the list (the "#" column: PAUSE rows are not counted)
-            n = int(row.get("clip") or 0)
-            clips = [it for it in p.pl.items if it.get("type") == "clip"]
-            if not 1 <= n <= len(clips):
-                p.logmsg(f"{n}번 클립 재생 ({src}): 리스트에 클립이 {len(clips)}개뿐입니다", "warning")
-                return
-            p.logmsg(f"{n}번 클립 재생: {clips[n - 1]['name']} ({src})")
-            await p.cue(clips[n - 1]["id"], play=True)
+            await app.ext.run(p.idx + 1, "clip", src, int(row.get("clip") or 0))
         elif action == "altcm":
             p.logmsg(f"ALTCM ({src}): 대체광고는 아직 구현되지 않았습니다", "warning")
         else:   # same path as HTTP / OSC external control ("load" = cue)

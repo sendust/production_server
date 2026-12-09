@@ -94,8 +94,10 @@ After changing only the OSD settings, no restart is needed: `curl -X POST http:/
 
 ## External control (button boxes, MCUs, Bitfocus Companion, Stream Deck …)
 
-Channel number `n` = PLAY n (from 1). Commands: `play pause stop toggle top next prev eject cue aux1 aux2`
-(`next`/`prev` = LOAD the next/previous clip of the playlist without playing it; `aux1`/`aux2` = mapped to another command in the config).
+Channel number `n` = PLAY n (from 1). Commands: `play pause stop toggle top next prev eject cue playlist playlist_on playlist_off clip aux1 aux2`
+(`next`/`prev` = LOAD the next/previous clip of the playlist without playing it; `playlist` = toggle "Playlist play" (auto next clip),
+`playlist_on`/`playlist_off` = set it; `clip` = play the k-th clip of the list now (# column, PAUSE rows not counted) —
+HTTP `/ext/v1/<n>/clip/<k>`, OSC `/sendust/<n>/clip i <k>` or `/sendust/<n>/clip/<k>`; `aux1`/`aux2` = mapped to another command in the config, not clip).
 
 ### HTTP (REST, GET or POST)
 
@@ -134,6 +136,33 @@ int code = http.GET();          // 200 = success
 ```
 Arguments are optional. A numeric argument of 0 (button release) is ignored, so a button that sends 1 on press
 and 0 on release triggers only once. OSC has no key, so `ext_control.allow_ips` limits which IPs may send.
+
+#### OSC status feedback
+
+```
+/sendust/subscribe   [i port]   → push state to <sender ip>:<port> (no argument = the sender's source port) for 600 s
+/sendust/unsubscribe [i port]   → stop
+/sendust/status      [i port]   → send the full state once (no subscription needed)
+```
+Send subscribe again within 600 s to keep it (e.g. every 60 s); a backend restart drops all subscriptions, so renew periodically.
+Sent from the OSC control port (9250) every 0.1 s, **changed values only**, plus a full send right after subscribing and every 5 s
+(UDP loss). allow_ips applies.
+
+| Address (`/sendust/<n>/…`) | Type | Content |
+|---|---|---|
+| `state` | s | `PLAY` · `STOP` (paused, at the end, loading) · `UNLOAD` (nothing loaded) · `OFFLINE` (CasparCG not responding) |
+| `status` | s | detail `playing paused ended loading empty offline` |
+| `playing` | i | 1 while playing, else 0 (tally) |
+| `clip` | s | file name of the loaded clip ("" = none) |
+| `timecode` | s | timecode of the current frame (file start TC + position), `;` = drop frame |
+| `elapsed` / `remaining` / `duration` | s | from IN / to OUT / OUT − IN |
+| `remaining_sec` | f | seconds left (0.1 s steps) |
+| `playlist` | i | Playlist play 1 = on, 0 = off |
+| `item` / `items` | i | n-th clip of the list (0 = not from the list) / clips in the list |
+| `next` | s | next clip name |
+| `loop` / `name` | s | loop mode `none single playlist` / channel name |
+
+A full send also carries `/sendust/channels i <channel count>`.
 
 ### Serial remote (RS-232 / RS-422, USB and PCI / on-board ports)
 

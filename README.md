@@ -90,8 +90,10 @@ OSD 설정만 바꿨을 때는 재시작 없이 `curl -X POST http://<서버>:83
 
 ## 외부 제어 (버튼 박스, MCU, Bitfocus Companion, Stream Deck …)
 
-채널 번호 `n` = PLAY n (1부터). 명령: `play pause stop toggle top next prev eject cue aux1 aux2`
-(`next`/`prev` = 플레이리스트의 다음/이전 클립을 LOAD, 재생은 하지 않음. `aux1`/`aux2` = 설정에서 다른 명령에 할당).
+채널 번호 `n` = PLAY n (1부터). 명령: `play pause stop toggle top next prev eject cue playlist playlist_on playlist_off clip aux1 aux2`
+(`next`/`prev` = 플레이리스트의 다음/이전 클립을 LOAD, 재생은 하지 않음. `playlist` = "Playlist play"(자동 다음 클립) 켜기 ↔ 끄기,
+`playlist_on`/`playlist_off` = 켜기/끄기. `clip` = 리스트의 k 번째 클립(# 열, PAUSE 줄은 세지 않음)을 바로 재생 —
+HTTP `/ext/v1/<n>/clip/<k>`, OSC `/sendust/<n>/clip i <k>` 또는 `/sendust/<n>/clip/<k>`. `aux1`/`aux2` = 설정에서 다른 명령에 할당, clip 제외).
 
 ### HTTP (REST, GET 또는 POST)
 
@@ -130,6 +132,32 @@ int code = http.GET();          // 200 이면 성공
 ```
 인자는 없어도 된다. 인자가 숫자 0 이면(버튼을 뗄 때) 무시하므로 누를 때 1, 뗄 때 0 을 보내는 버튼도 한 번만 동작한다.
 OSC 에는 키가 없으므로 `ext_control.allow_ips` 로 보낼 수 있는 IP 를 제한한다.
+
+#### OSC 상태 송신 (feedback)
+
+```
+/sendust/subscribe   [i port]   → 보낸 IP 의 port 로 상태 송신 시작 (인자 없으면 보낸 쪽 source port), 600초 유지
+/sendust/unsubscribe [i port]   → 송신 중지
+/sendust/status      [i port]   → 전체 상태 한 번 송신 (구독 없이도)
+```
+600초 안에 subscribe 를 다시 보내야 유지된다 (예: 60초마다). 백엔드를 재시작하면 구독이 없어지므로 주기적으로 보내는 것이 좋다.
+OSC 제어 포트(9250)에서 0.1초마다 **바뀐 값만** 보내고, 구독 직후와 5초마다 전체를 다시 보낸다 (UDP 유실 대비). allow_ips 동일 적용.
+
+| 주소 (`/sendust/<n>/…`) | 형식 | 내용 |
+|---|---|---|
+| `state` | s | `PLAY` · `STOP` (일시정지·끝·로딩 중) · `UNLOAD` (클립 없음) · `OFFLINE` (CasparCG 무응답) |
+| `status` | s | 세부 상태 `playing paused ended loading empty offline` |
+| `playing` | i | 재생 중 1, 아니면 0 (tally 용) |
+| `clip` | s | 올라간 클립 파일 이름 (없으면 "") |
+| `timecode` | s | 현재 프레임의 TC (파일 시작 TC + 위치), `;` = drop frame |
+| `elapsed` / `remaining` / `duration` | s | IN 부터 경과 / OUT 까지 남은 시간 / OUT − IN |
+| `remaining_sec` | f | 남은 초 (0.1초 단위) |
+| `playlist` | i | Playlist play 1 = 켜짐, 0 = 꺼짐 |
+| `item` / `items` | i | 리스트에서 몇 번째 클립인지 (0 = 리스트 밖) / 리스트의 클립 수 |
+| `next` | s | 다음 클립 이름 |
+| `loop` / `name` | s | 반복 모드 `none single playlist` / 채널 이름 |
+
+전체 송신 때는 `/sendust/channels i <채널 수>` 도 보낸다.
 
 ### 시리얼 리모트 (RS-232 / RS-422, USB 와 PCI·on-board 시리얼)
 

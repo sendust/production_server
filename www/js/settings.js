@@ -9,7 +9,7 @@ let passwordSet = false;
 
 // ---- field descriptions: [dotted key, label, type, extra] ----------------------------------
 const TC = [["source", "파일 TC (빨간 TC)"], ["elapsed", "경과 (흰 TC, IN = 0)"]];
-const EXT_CMDS = ["", "play", "pause", "stop", "toggle", "top", "next", "prev", "eject", "cue"];
+const EXT_CMDS = ["", "play", "pause", "stop", "toggle", "top", "next", "prev", "eject", "cue", "playlist", "playlist_on", "playlist_off"];
 const GROUPS = {
   "g-general": [["title", "프로그램 제목", "text"], ["http.host", "HTTP 주소 (bind)", "text"], ["http.port", "HTTP 포트", "int"],
     ["user_button.label", "런처 사용자 버튼 이름", "text"],
