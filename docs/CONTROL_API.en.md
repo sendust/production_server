@@ -140,8 +140,9 @@ oscsend nagoya1 9250 /sendust/macro/OPENING
 - Without a port, state goes to the source port the message came from.
 - A subscription lasts **600 s**. Send subscribe again to keep it (e.g. every 60 s). A backend restart drops all
   subscriptions, so renewing periodically is the safe way.
-- State is sent from the OSC control port (9250): **changed values only, every 0.1 s**, plus a **full send** right after
-  subscribing and **every 5 s** (UDP may drop packets).
+- **Changed values only, every 0.1 s**, plus a **full send** right after subscribing and **every 5 s** (UDP may drop packets).
+- Each receiver gets its own socket (any source port). A receiver that is switched off or unplugged (no ARP answer) only
+  loses its own packets; other receivers are not affected. The server logs `send buffer full, dropping` once when that starts.
 - allow_ips applies to subscribing as well. Up to 32 receivers. Subscribe / unsubscribe / expiry are logged on the server.
 
 Per channel `/sendust/<n>/…`:
