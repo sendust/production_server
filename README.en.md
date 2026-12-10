@@ -24,6 +24,7 @@ Backend (backend/, :8300) ── AMCP :5250 ──▶ CasparCG ──▶ DeckLin
 
 To run CasparCG as a systemd service, run `sudo ./deploy/install_casparcg_service.sh` once (needs the sudo password).
 To start the backend at boot, run `sudo ./deploy/install_backend_service.sh` once (`sendust-player.service`, with the dialout group). After that `./run.sh start|stop|restart` and the settings page [백엔드 재시작] go through the service. Undo: `sudo ./deploy/install_backend_service.sh --uninstall`.
+Blocking automatic updates (so libraries and drivers don't change during air time): `sudo ./deploy/hold_driver_kernel.sh` pins the kernel, NVIDIA and DeckLink drivers only (security updates continue), `sudo ./deploy/disable_auto_update.sh` turns off all automatic upgrades, security updates included. Undo with `--unhold` / `--enable`, check with `--status`. Update by hand outside air time.
 It installs `/etc/systemd/system/casparcg.service` (runs run_caspar.sh as this user, waits 8 s after a stop) and
 `/etc/sudoers.d/sendust-casparcg`, which lets the backend run only `systemctl start|stop|restart|enable|disable
 casparcg.service` without a password, and gives casparcg.config to this user (so the settings page can edit
