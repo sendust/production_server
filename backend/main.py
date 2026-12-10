@@ -136,6 +136,8 @@ class App:
                         for ch in self.cfg["channels"]]
         self.osd = Osd(self.cfg, self.amcp, self.engine, self.players, self.cfg["http"]["port"])
         self.sdi = SdiPreview(self.cfg, self.amcp, self.engine, self.players)
+        self.sdi.log_lines = lambda: settings_mod.read_caspar_log(
+            self.cfg, self.caspar_pid(), None, 80, True, "error")["lines"]
         self.service = settings_mod.CasparService(self.cfg["casparcg"]["service"], lambda: self.caspar_pid())
         self.auth = Auth(self.cfg)
         self.ext = ExtControl(self)
@@ -232,7 +234,7 @@ class App:
             p.caspar_reset("CasparCG stopped")
             p.pl_changed()
         self.osd._last_try.clear()
-        self.sdi._last_try.clear()
+        self.sdi.reset_after_restart()
 
     def sys_msg(self) -> dict:
         snap = self.engine.snapshot()

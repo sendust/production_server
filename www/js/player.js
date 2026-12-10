@@ -122,6 +122,8 @@ const whep = new WhepView($("#pv-video"), {
   },
 });
 let pvWanted = false;
+let pvToast = "";
+const toastOnce = m => { if (m !== pvToast) { pvToast = m; toast(m); } };
 function renderPreview() {
   const sp = S.p?.sdi_preview;
   const on = !!sp?.enabled;
@@ -130,12 +132,20 @@ function renderPreview() {
   $("#pv-live").hidden = !on;
   $("#info").hidden = on;
   if (!on) fitInfo();
-  if (on && sp.active) whep.start(`${location.protocol}//${location.hostname}:${sp.webrtc_port}/${sp.path}/whep`);
-  else if (on) { $("#pv-live").textContent = "starting…"; }
-  else whep.stop();
+  const lv = $("#pv-live");
+  if (on && sp.error) {   // the backend gave up (CasparCG could not start the stream): no retries
+    whep.stop();
+    lv.textContent = "✕ PREVIEW 실패 — 끄고 다시 켜면 재시도";
+    lv.title = sp.error;
+    lv.classList.add("bad");
+    toastOnce(`preview: ${sp.error}`);
+  } else if (on && sp.active) whep.start(`${location.protocol}//${location.hostname}:${sp.webrtc_port}/${sp.path}/whep`);
+  else if (on) { lv.textContent = "starting…"; lv.title = ""; }
+  else { whep.stop(); lv.title = ""; }
 }
 $("#pv-enable").onchange = async e => {
   pvWanted = e.target.checked;
+  pvToast = "";
   try { await api(`ch/${CH}/sdi_preview`, { on: pvWanted, source: "clean" }); }
   catch (err) { toast(`preview: ${err.message}`); e.target.checked = !pvWanted; }
 };
