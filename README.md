@@ -25,6 +25,7 @@ headless Ubuntu 서버에서 백엔드(FastAPI)와 CasparCG 가 돌고, 운용�
 CasparCG 를 systemd 서비스로 쓰려면 한 번 `sudo ./deploy/install_casparcg_service.sh` (sudo 비밀번호 필요).
 백엔드도 부팅 때 자동으로 띄우려면 한 번 `sudo ./deploy/install_backend_service.sh` (`sendust-player.service`, dialout 그룹 포함). 그 뒤로 `./run.sh start|stop|restart` 와 환경설정의 [백엔드 재시작] 은 서비스를 통해 동작합니다. 되돌리기: `sudo ./deploy/install_backend_service.sh --uninstall`.
 자동 업데이트 막기(방송 중 라이브러리/드라이버가 바뀌지 않게): `sudo ./deploy/hold_driver_kernel.sh` 는 커널·NVIDIA·DeckLink 드라이버만 고정(보안 업데이트는 계속), `sudo ./deploy/disable_auto_update.sh` 는 보안 업데이트를 포함한 자동 업그레이드를 모두 끈다. 되돌리기는 각각 `--unhold` / `--enable`, 상태 확인은 `--status`. 업데이트는 방송 시간 밖에 손으로 한다.
+다른 호스트로 복사/업데이트: `./deploy/deploy_to_host.sh [--restart] user@host [폴더]` (git 이 관리하는 파일만 rsync; 대상의 `sendust_player.json`, `data/`, `logs/`, `.venv/` 는 건드리지 않음. 처음이면 .venv 생성, `-n` 은 미리보기, 자세한 옵션은 스크립트 머리말).
 `/etc/systemd/system/casparcg.service` (run_caspar.sh 를 이 사용자로 실행, 정지 후 8초 대기)와,
 백엔드가 `systemctl start|stop|restart|enable|disable casparcg.service` 만 비밀번호 없이 실행하도록 하는
 `/etc/sudoers.d/sendust-casparcg` 를 설치하고, casparcg.config 를 그 사용자 소유로 바꾼다(환경설정에서 출력 채널 편집). 이후 시작/정지/자동 시작은 환경설정 페이지에서 한다.
